@@ -12,6 +12,10 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Snackbar } from '../../components/snackbar';
 import { DEV_MOCK } from '../../lib/dev';
+import { formatRand } from '../../lib/format';
+
+/** Receipt scan stays hidden until the app flow is built (backend exists). */
+const SHOW_RECEIPT_SCAN = false;
 import { supabase } from '../../lib/supabase';
 import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
@@ -94,6 +98,10 @@ export default function GroceryScreen() {
         .single(),
     ]);
 
+    const budgetMissing = budgetRes.error?.code === 'PGRST116';
+    if (mealsRes.error || shoppingRes.error || pantryRes.error || (budgetRes.error && !budgetMissing)) {
+      setToast("Some grocery details didn't load. Check your connection.");
+    }
     setMeals(mealsRes.data || []);
     setShopping(shoppingRes.data || []);
     setPantryAlerts(pantryRes.data || []);
@@ -111,11 +119,16 @@ export default function GroceryScreen() {
       return;
     }
 
-    await supabase
+    const { error } = await supabase
       .from('shopping_list')
       .update({ purchased: true })
       .eq('id', item.id);
 
+    if (error) {
+      setToast(`Couldn't tick that off. ${error.message}`);
+      return;
+    }
+    setToast(`${item.name} bought.`);
     loadData();
   };
 
@@ -138,19 +151,14 @@ export default function GroceryScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>Grocery</Text>
-        <TouchableOpacity
-          onPress={() => setToast('Receipt scan is parked for a later update.')}
-        >
-          <Ionicons name="camera-outline" size={22} color={colors.green} />
-        </TouchableOpacity>
+        <Text style={styles.headerTitle} accessibilityRole="header">Grocery</Text>
       </View>
 
       <ScrollView showsVerticalScrollIndicator={false}>
 
         <View style={styles.budgetArea}>
           <Text style={styles.budgetAmount}>
-            R{budgetLeft.toFixed(0)}
+            {formatRand(budgetLeft)}
           </Text>
           <Text style={styles.budgetSub}>
             food budget left this month
@@ -159,12 +167,10 @@ export default function GroceryScreen() {
 
         <View style={styles.section}>
           <View style={styles.sectionRow}>
-            <Text style={styles.sectionTitle}>Today's Meals</Text>
-            <TouchableOpacity>
-              <Text style={styles.sectionMore}>Full plan</Text>
-            </TouchableOpacity>
+            <Text style={styles.sectionTitle}>Today's meals</Text>
           </View>
 
+          <View style={styles.listCard}>
           {meals.length === 0 ? (
             <Text style={styles.emptyText}>
               No meals planned for today yet.
@@ -180,12 +186,10 @@ export default function GroceryScreen() {
               >
                 <Text style={styles.mealSlot}>{meal.slot}</Text>
                 <Text style={styles.mealName}>{meal.meal_name}</Text>
-                <TouchableOpacity>
-                  <Text style={styles.mealLink}>Recipe</Text>
-                </TouchableOpacity>
               </View>
             ))
           )}
+          </View>
         </View>
 
         <View style={styles.cardsRow}>
@@ -193,23 +197,25 @@ export default function GroceryScreen() {
             style={styles.accessCard}
             activeOpacity={0.8}
             onPress={() => router.push('/grocery/shopping')}
+            accessibilityRole="button"
           >
             <Ionicons name="list-outline" size={24} color={colors.green} />
-            <Text style={styles.accessCardTitle}>Shopping List</Text>
+            <Text style={styles.accessCardTitle}>Shopping list</Text>
             <Text style={styles.accessCardSub}>
-              {shopping.length} items · Est. R{shoppingTotal.toFixed(0)}
+              {shopping.length} {shopping.length === 1 ? 'item' : 'items'} · about {formatRand(shoppingTotal)}
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.accessCard}
             activeOpacity={0.8}
             onPress={() => router.push('/grocery/pantry')}
+            accessibilityRole="button"
           >
             <Ionicons name="cube-outline" size={24} color={colors.green} />
             <Text style={styles.accessCardTitle}>Pantry</Text>
             <Text style={styles.accessCardSub}>
               {pantryAlerts.length > 0
-                ? `${pantryAlerts.length} items running low`
+                ? `${pantryAlerts.length} running low`
                 : 'All stocked up'
               }
             </Text>
@@ -218,7 +224,8 @@ export default function GroceryScreen() {
 
         {shopping.length > 0 && (
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Next Shop</Text>
+            <Text style={[styles.sectionTitle, { marginBottom: 16 }]}>Next shop</Text>
+            <View style={styles.listCard}>
             {shopping.slice(0, 3).map((item, i) => (
               <View
                 key={item.id}
@@ -229,22 +236,28 @@ export default function GroceryScreen() {
               >
                 <TouchableOpacity
                   onPress={() => handleMarkPurchased(item)}
+                  hitSlop={10}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: false }}
+                  accessibilityLabel={`Mark ${item.name} as bought`}
                 >
                   <Ionicons
-                    name="checkmark-circle-outline"
-                    size={20}
+                    name="ellipse-outline"
+                    size={24}
                     color={colors.green}
                   />
                 </TouchableOpacity>
                 <Text style={styles.shopName}>{item.name}</Text>
                 <Text style={styles.shopPrice}>
-                  Est. R{item.estimated_price}
+                  {item.estimated_price ? `about ${formatRand(item.estimated_price)}` : ''}
                 </Text>
               </View>
             ))}
+            </View>
           </View>
         )}
 
+        {SHOW_RECEIPT_SCAN && (
         <TouchableOpacity
           style={styles.scanCard}
           onPress={() => setToast('Receipt scan is parked until camera OCR is ready.')}
@@ -258,6 +271,8 @@ export default function GroceryScreen() {
           </View>
           <Ionicons name="chevron-forward" size={16} color={colors.onDeep} />
         </TouchableOpacity>
+        )}
+        <View style={{ height: 32 }} />
 
       </ScrollView>
       <Snackbar message={toast} onDismiss={() => setToast(null)} />
@@ -280,7 +295,7 @@ function createStyles(colors: ThemeColors) {
       paddingHorizontal: 16, paddingTop: 16, paddingBottom: 8,
     },
     budgetAmount: {
-      fontSize: 40, fontFamily: 'Roboto_700Bold',
+      fontSize: 44, fontFamily: 'Roboto_700Bold',
       color: colors.textDark, letterSpacing: -1,
     },
     budgetSub: {
@@ -295,8 +310,9 @@ function createStyles(colors: ThemeColors) {
     sectionTitle: {
       fontSize: 15, fontFamily: 'Roboto_700Bold', color: colors.textDark,
     },
-    sectionMore: {
-      fontSize: 12, fontFamily: 'Roboto_400Regular', color: colors.green,
+    listCard: {
+      backgroundColor: colors.card, borderRadius: 16, paddingHorizontal: 16,
+      borderWidth: 1, borderColor: colors.border,
     },
     mealRow: {
       flexDirection: 'row', alignItems: 'center', gap: 12,
@@ -304,14 +320,11 @@ function createStyles(colors: ThemeColors) {
       borderBottomColor: colors.hairline,
     },
     mealSlot: {
-      width: 64, fontSize: 12, fontFamily: 'Roboto_400Regular',
+      width: 72, fontSize: 13, fontFamily: 'Roboto_400Regular',
       color: colors.grey,
     },
     mealName: {
-      flex: 1, fontSize: 13, fontFamily: 'Roboto_500Medium', color: colors.textDark,
-    },
-    mealLink: {
-      fontSize: 12, fontFamily: 'Roboto_400Regular', color: colors.green,
+      flex: 1, fontSize: 14, fontFamily: 'Roboto_500Medium', color: colors.textDark,
     },
     cardsRow: {
       flexDirection: 'row',
@@ -334,13 +347,13 @@ function createStyles(colors: ThemeColors) {
       justifyContent: 'center',
     },
     accessCardTitle: {
-      fontSize: 13,
+      fontSize: 14,
       fontFamily: 'Roboto_700Bold',
       color: colors.textDark,
       textAlign: 'center',
     },
     accessCardSub: {
-      fontSize: 11,
+      fontSize: 12,
       fontFamily: 'Roboto_400Regular',
       color: colors.grey,
       textAlign: 'center',
@@ -352,10 +365,10 @@ function createStyles(colors: ThemeColors) {
       borderBottomColor: colors.hairline,
     },
     shopName: {
-      flex: 1, fontSize: 13, fontFamily: 'Roboto_500Medium', color: colors.textDark,
+      flex: 1, fontSize: 14, fontFamily: 'Roboto_500Medium', color: colors.textDark,
     },
     shopPrice: {
-      fontSize: 12, fontFamily: 'Roboto_400Regular', color: colors.grey,
+      fontSize: 13, fontFamily: 'Roboto_400Regular', color: colors.grey,
     },
     scanCard: {
       flexDirection: 'row', alignItems: 'center', gap: 12,
@@ -368,12 +381,12 @@ function createStyles(colors: ThemeColors) {
       fontSize: 13, fontFamily: 'Roboto_700Bold', color: colors.onDeep,
     },
     scanSub: {
-      fontSize: 11, fontFamily: 'Roboto_400Regular',
+      fontSize: 12, fontFamily: 'Roboto_400Regular',
       color: colors.onDeepMuted, marginTop: 4,
     },
     emptyText: {
-      fontSize: 13, fontFamily: 'Roboto_400Regular',
-      color: colors.muted, paddingVertical: 16, lineHeight: 20,
+      fontSize: 14, fontFamily: 'Roboto_400Regular',
+      color: colors.muted, paddingVertical: 20, lineHeight: 20, textAlign: 'center',
     },
   });
 }

@@ -14,8 +14,10 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { PrimaryButton } from '../../components/primary-button';
 import { Snackbar } from '../../components/snackbar';
 import { DEV_MOCK } from '../../lib/dev';
+import { formatRand, ordinal } from '../../lib/format';
 import { supabase } from '../../lib/supabase';
 import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
@@ -54,12 +56,13 @@ export default function ProfileScreen() {
       return;
     }
 
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('profiles')
       .select('*')
       .eq('id', user.id)
       .single();
 
+    if (error) setToast("Couldn't load your profile. Check your connection.");
     setProfile(data);
     setLoading(false);
   };
@@ -77,8 +80,13 @@ export default function ProfileScreen() {
       setToast('Both fields need a value.');
       return;
     }
-    const paydayNum = parseInt(editPayday);
-    if (paydayNum < 1 || paydayNum > 31) {
+    const paydayNum = parseInt(editPayday, 10);
+    const allowanceNum = parseFloat(editAllowance.replace(',', '.'));
+    if (!Number.isFinite(allowanceNum) || allowanceNum <= 0) {
+      setToast('Allowance needs to be more than R0.');
+      return;
+    }
+    if (!Number.isInteger(paydayNum) || paydayNum < 1 || paydayNum > 31) {
       setToast('Payday needs to be a day between 1 and 31.');
       return;
     }
@@ -89,7 +97,7 @@ export default function ProfileScreen() {
       if (DEV_MOCK) {
         setProfile((prev: any) => ({
           ...prev,
-          allowance: parseFloat(editAllowance),
+          allowance: allowanceNum,
           payday: paydayNum,
         }));
       }
@@ -100,7 +108,7 @@ export default function ProfileScreen() {
 
     const { error } = await supabase
       .from('profiles')
-      .update({ allowance: parseFloat(editAllowance), payday: paydayNum })
+      .update({ allowance: allowanceNum, payday: paydayNum })
       .eq('id', user.id);
 
     setSaving(false);
@@ -137,12 +145,12 @@ export default function ProfileScreen() {
     {
       icon: 'wallet-outline' as const,
       label: 'Monthly allowance',
-      value: profile ? `R${profile.allowance}` : '',
+      value: profile ? formatRand(profile.allowance) : '',
     },
     {
       icon: 'calendar-outline' as const,
       label: 'Payday',
-      value: profile ? `${profile.payday}${ordinal(profile.payday)} of month` : '',
+      value: profile ? `${ordinal(profile.payday)} of the month` : '',
     },
   ];
 
@@ -157,7 +165,7 @@ export default function ProfileScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>Profile</Text>
+        <Text style={styles.headerTitle} accessibilityRole="header">Profile</Text>
       </View>
 
       <ScrollView showsVerticalScrollIndicator={false}>
@@ -185,15 +193,15 @@ export default function ProfileScreen() {
           </View>
         </View>
 
-        <TouchableOpacity
-          style={styles.proCard}
-          onPress={() => setToast('Pro unlocks deeper insights and partner deals. Coming soon.')}
-        >
-          <Text style={styles.proTitle}>Upgrade to Pro</Text>
+        <View style={styles.proCard}>
+          <View style={styles.proHead}>
+            <Text style={styles.proTitle}>UniSurvival Pro</Text>
+            <View style={styles.soonChip}><Text style={styles.soonChipText}>Coming soon</Text></View>
+          </View>
           <Text style={styles.proSub}>
-            Smarter budgets, partner top-ups, and priority tools when you need them.
+            Deeper spending insights and partner deals for students who want to stay ahead.
           </Text>
-        </TouchableOpacity>
+        </View>
 
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Budget</Text>
@@ -202,6 +210,8 @@ export default function ProfileScreen() {
               <TouchableOpacity
                 key={i}
                 onPress={openEditModal}
+                accessibilityRole="button"
+                accessibilityLabel={`${s.label}, ${s.value}. Edit`}
                 style={[
                   styles.settingRow,
                   i === settings.length - 1 && { borderBottomWidth: 0 },
@@ -219,16 +229,6 @@ export default function ProfileScreen() {
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Preferences</Text>
           <View style={styles.sectionCard}>
-            <View style={styles.settingRow}>
-              <Ionicons name="notifications-outline" size={18} color={colors.green} />
-              <Text style={styles.settingLabel}>Notifications</Text>
-              <Text style={styles.soon}>Soon</Text>
-            </View>
-            <View style={styles.settingRow}>
-              <Ionicons name="pricetag-outline" size={18} color={colors.green} />
-              <Text style={styles.settingLabel}>Categories</Text>
-              <Text style={styles.soon}>Soon</Text>
-            </View>
             <View style={[styles.settingRow, { borderBottomWidth: 0 }]}>
               <Ionicons name="moon-outline" size={18} color={colors.green} />
               <Text style={styles.settingLabel}>
@@ -237,14 +237,17 @@ export default function ProfileScreen() {
               <Switch
                 value={mode === 'dark'}
                 onValueChange={toggleTheme}
-                trackColor={{ false: colors.border, true: colors.softGreen }}
-                thumbColor={mode === 'dark' ? colors.green : colors.card}
+                trackColor={{ false: colors.switchTrackOff, true: colors.switchTrackOn }}
+                thumbColor={colors.switchThumb}
+                {...({ activeThumbColor: colors.switchThumb, activeTrackColor: colors.switchTrackOn } as object)}
+                ios_backgroundColor={colors.switchTrackOff}
+                accessibilityLabel="Dark mode"
               />
             </View>
           </View>
         </View>
 
-        <TouchableOpacity style={styles.signOut} onPress={handleSignOut}>
+        <TouchableOpacity style={styles.signOut} onPress={handleSignOut} accessibilityRole="button">
           <Ionicons name="log-out-outline" size={18} color={colors.grey} />
           <Text style={styles.signOutText}>Sign out</Text>
         </TouchableOpacity>
@@ -261,8 +264,13 @@ export default function ProfileScreen() {
           <View style={styles.modalSheet}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Edit budget</Text>
-              <TouchableOpacity onPress={() => setEditModalVisible(false)}>
-                <Ionicons name="close" size={22} color={colors.grey} />
+              <TouchableOpacity
+                onPress={() => setEditModalVisible(false)}
+                hitSlop={12}
+                accessibilityRole="button"
+                accessibilityLabel="Close"
+              >
+                <Ionicons name="close" size={24} color={colors.grey} />
               </TouchableOpacity>
             </View>
 
@@ -273,7 +281,7 @@ export default function ProfileScreen() {
                 style={[styles.modalInput, { flex: 1 }]}
                 placeholder="1500"
                 placeholderTextColor={colors.muted}
-                keyboardType="numeric"
+                keyboardType="decimal-pad"
                 value={editAllowance}
                 onChangeText={setEditAllowance}
               />
@@ -285,7 +293,7 @@ export default function ProfileScreen() {
                 style={styles.modalInput}
                 placeholder="1"
                 placeholderTextColor={colors.muted}
-                keyboardType="numeric"
+                keyboardType="number-pad"
                 maxLength={2}
                 value={editPayday}
                 onChangeText={setEditPayday}
@@ -293,15 +301,12 @@ export default function ProfileScreen() {
               <Text style={styles.modalSuffix}>of each month</Text>
             </View>
 
-            <TouchableOpacity
-              style={[styles.modalCta, saving && { opacity: 0.7 }]}
+            <PrimaryButton
+              label="Save budget"
               onPress={handleSaveBudget}
-              disabled={saving}
-            >
-              {saving
-                ? <ActivityIndicator color={colors.onAccent} />
-                : <Text style={styles.modalCtaText}>Save</Text>}
-            </TouchableOpacity>
+              loading={saving}
+              style={{ marginTop: 32 }}
+            />
           </View>
         </View>
       </Modal>
@@ -311,11 +316,6 @@ export default function ProfileScreen() {
   );
 }
 
-function ordinal(n: number) {
-  const s = ['th', 'st', 'nd', 'rd'];
-  const v = n % 100;
-  return s[(v - 20) % 10] || s[v] || s[0];
-}
 
 function createStyles(colors: ThemeColors) {
   return StyleSheet.create({
@@ -345,16 +345,16 @@ function createStyles(colors: ThemeColors) {
       width: 52,
       height: 52,
       borderRadius: 26,
-      backgroundColor: colors.deep,
+      backgroundColor: colors.softGreen,
       borderWidth: 1,
-      borderColor: colors.border,
+      borderColor: colors.green,
       alignItems: 'center',
       justifyContent: 'center',
     },
     avatarText: {
       fontSize: 20,
       fontFamily: 'Roboto_700Bold',
-      color: colors.onDeep,
+      color: colors.greenText,
     },
     userName: {
       fontSize: 16,
@@ -408,11 +408,27 @@ function createStyles(colors: ThemeColors) {
       borderWidth: 1,
       borderColor: colors.border,
     },
+    proHead: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginBottom: 8,
+    },
     proTitle: {
       fontSize: 15,
       fontFamily: 'Roboto_700Bold',
       color: colors.textDark,
-      marginBottom: 8,
+    },
+    soonChip: {
+      backgroundColor: colors.softGreen,
+      borderRadius: 12,
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+    },
+    soonChipText: {
+      fontSize: 12,
+      fontFamily: 'Roboto_500Medium',
+      color: colors.greenText,
     },
     proSub: {
       fontSize: 13,
@@ -438,25 +454,20 @@ function createStyles(colors: ThemeColors) {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 12,
-      paddingVertical: 16,
+      minHeight: 56,
       borderBottomWidth: 1,
       borderBottomColor: colors.hairline,
     },
     settingLabel: {
       flex: 1,
-      fontSize: 13,
+      fontSize: 15,
       fontFamily: 'Roboto_400Regular',
       color: colors.textDark,
     },
     settingValue: {
-      fontSize: 13,
+      fontSize: 15,
       fontFamily: 'Roboto_400Regular',
       color: colors.grey,
-    },
-    soon: {
-      fontSize: 12,
-      fontFamily: 'Roboto_400Regular',
-      color: colors.muted,
     },
     signOut: {
       flexDirection: 'row',
@@ -497,7 +508,7 @@ function createStyles(colors: ThemeColors) {
       color: colors.textDark,
     },
     modalLabel: {
-      fontSize: 11,
+      fontSize: 12,
       fontFamily: 'Roboto_400Regular',
       color: colors.grey,
       marginBottom: 8,
@@ -525,18 +536,6 @@ function createStyles(colors: ThemeColors) {
       fontSize: 15,
       fontFamily: 'Roboto_400Regular',
       color: colors.textDark,
-    },
-    modalCta: {
-      backgroundColor: colors.green,
-      borderRadius: 14,
-      paddingVertical: 16,
-      alignItems: 'center',
-      marginTop: 32,
-    },
-    modalCtaText: {
-      fontSize: 15,
-      fontFamily: 'Roboto_700Bold',
-      color: colors.onAccent,
     },
   });
 }

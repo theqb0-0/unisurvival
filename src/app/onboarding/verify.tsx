@@ -9,6 +9,8 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { OnboardingHeader } from '../../components/onboarding-header';
+import { PrimaryButton } from '../../components/primary-button';
 import { supabase } from '../../lib/supabase';
 import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
@@ -107,15 +109,15 @@ export default function VerifyScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <TouchableOpacity style={styles.back} onPress={() => router.back()}>
-        <Text style={styles.backText}>Back</Text>
-      </TouchableOpacity>
+      <OnboardingHeader
+        title="Enter your code."
+        step={isSignup ? { current: 2, total: 3 } : undefined}
+      />
 
       <View style={styles.body}>
-        <Text style={styles.title}>Enter your code.</Text>
         <Text style={styles.sub}>
-          Sent to {email}.{' '}
-          <Text style={styles.edit} onPress={() => router.back()}>Edit</Text>
+          {email ? <>We sent a 6-digit code to <Text style={styles.email}>{email}</Text>.{' '}</> : 'Check your inbox for a 6-digit code. '}
+          <Text style={styles.edit} onPress={() => router.back()} accessibilityRole="link">Change email</Text>
         </Text>
 
         <OtpInput
@@ -133,6 +135,10 @@ export default function VerifyScreen() {
         ) : null}
 
         <TouchableOpacity
+          style={styles.resendBtn}
+          disabled={!canResend}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: !canResend }}
           onPress={async () => {
             if (!canResend) return;
             setInlineError(null);
@@ -158,15 +164,12 @@ export default function VerifyScreen() {
       </View>
 
       <View style={styles.bottom}>
-        <TouchableOpacity
-          style={[styles.ctaBtn, loading && { opacity: 0.7 }]}
+        <PrimaryButton
+          label="Verify"
           onPress={() => handleVerify(code)}
-          disabled={loading}
-        >
-          {loading
-            ? <ActivityIndicator color={colors.onDeep} />
-            : <Text style={styles.ctaBtnText}>Verify</Text>}
-        </TouchableOpacity>
+          loading={loading}
+          disabled={code.length < 6}
+        />
       </View>
     </SafeAreaView>
   );
@@ -174,23 +177,23 @@ export default function VerifyScreen() {
 
 function createStyles(colors: ThemeColors) {
   return StyleSheet.create({
-    container: {
-      flex: 1, backgroundColor: colors.canvas, paddingHorizontal: 24,
-    },
+    container: { flex: 1, backgroundColor: colors.canvas },
     back: { paddingTop: 16, paddingBottom: 8 },
     backText: {
       fontSize: 14, fontFamily: 'Roboto_400Regular', color: colors.grey,
     },
-    body: { flex: 1, paddingTop: 40 },
+    body: { flex: 1, paddingTop: 0, paddingHorizontal: 24 },
+    email: { fontFamily: 'Roboto_500Medium', color: colors.textDark },
+    resendBtn: { minHeight: 44, justifyContent: 'center', marginTop: 16 },
     title: {
       fontSize: 28, fontFamily: 'Roboto_700Bold',
       color: colors.textDark, letterSpacing: -0.5, marginBottom: 8,
     },
     sub: {
-      fontSize: 13, fontFamily: 'Roboto_400Regular',
-      color: colors.grey, marginBottom: 24,
+      fontSize: 15, fontFamily: 'Roboto_400Regular',
+      color: colors.textMedium, marginBottom: 28, lineHeight: 22,
     },
-    edit: { color: colors.green, fontFamily: 'Roboto_500Medium' },
+    edit: { color: colors.greenText, fontFamily: 'Roboto_500Medium' },
     inlineError: {
       marginTop: 16,
       fontSize: 13,
@@ -200,12 +203,11 @@ function createStyles(colors: ThemeColors) {
       lineHeight: 18,
     },
     resend: {
-      fontSize: 13, fontFamily: 'Roboto_400Regular',
-      color: colors.grey, textAlign: 'center',
-      marginTop: 24,
+      fontSize: 14, fontFamily: 'Roboto_400Regular',
+      color: colors.textMedium, textAlign: 'center',
     },
-    resendLink: { color: colors.green, fontFamily: 'Roboto_500Medium' },
-    bottom: { paddingBottom: 32 },
+    resendLink: { color: colors.greenText, fontFamily: 'Roboto_500Medium' },
+    bottom: { paddingBottom: 24, paddingHorizontal: 24 },
     ctaBtn: {
       backgroundColor: colors.deep, borderRadius: 14,
       paddingVertical: 16, alignItems: 'center',

@@ -101,7 +101,11 @@ New: Splash -> Problem -> Signup (name + email, OTP) -> Verify -> Setup only if 
 - `docs/auth-resume.md` for resuming OTP tests
 - `ai_usage` migration + `parse-receipt` Edge Function (backend only; see `docs/RECEIPT-SCAN-SPEC.md`)
 
+- Design pass (Dec 2026, branch `design/system-pass`): Obsidian dark palette, one `PrimaryButton`, shared `OnboardingHeader` and `ScreenHeader`, `formatRand`/`formatShortDate` in `src/lib/format.ts`, blue removed, Log screen rebuilt (category first, phone keyboard, quick amounts, regulars), unfinished features hidden (receipt scan, Google sign-in, Notifications/Categories rows), 12pt minimum text, 44pt targets
+
 ## Open
+- **Problem screen:** fill `STAT_SOURCE` with where the 59% figure comes from
+- **Brand:** splash still uses the placeholder U mark; add the real logo file to `assets/images` and point `app.json` splash back to it
 - **Auth:** OTP email end-to-end verification on device (see `docs/auth-resume.md`; UX ready, confirm on device)
 - **Supabase:** Apply `money_tasks`, `shopping_pantry_rls`, and `20261120_ai_usage` migrations on the live project if not already run; deploy `parse-receipt` and set `GEMINI_API_KEY` secret
 - **Dead ends / stubs:** Receipt scan (toast only), Notifications and Categories rows labeled "Soon" (no push system yet)

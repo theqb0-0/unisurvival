@@ -10,7 +10,9 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Snackbar } from '../../components/snackbar';
 import { DEV_MOCK } from '../../lib/dev';
+import { formatRand, formatShortDate } from '../../lib/format';
 import { supabase } from '../../lib/supabase';
 import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
@@ -40,6 +42,7 @@ export default function HomeScreen() {
   const [tasks, setTasks] = useState<MoneyTask[]>([]);
   const [spent, setSpent] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [toast, setToast] = useState<string | null>(null);
 
   const loadData = async () => {
     setLoading(true);
@@ -66,19 +69,20 @@ export default function HomeScreen() {
       return;
     }
 
-    const { data: profileData } = await supabase
+    const { data: profileData, error: profileError } = await supabase
       .from('profiles')
       .select('*')
       .eq('id', user.id)
       .single();
 
+    if (profileError) setToast("Couldn't load your profile. Pull down or reopen to retry.");
     setProfile(profileData);
 
     const now = new Date();
     const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
     const today = now.toISOString().slice(0, 10);
 
-    const [{ data: txns }, { data: taskRows }] = await Promise.all([
+    const [{ data: txns, error: txnError }, { data: taskRows, error: taskError }] = await Promise.all([
       supabase
         .from('transactions')
         .select('*')
@@ -96,6 +100,7 @@ export default function HomeScreen() {
         .limit(3),
     ]);
 
+    if (txnError || taskError) setToast("Some of your numbers didn't load. Check your connection.");
     setTransactions(txns || []);
     setTasks((taskRows as MoneyTask[]) || []);
     const totalSpent = (txns || []).reduce((sum: number, t: any) => sum + t.amount, 0);
@@ -113,6 +118,8 @@ export default function HomeScreen() {
   const daysLeft = daysInMonth - today;
   const dailyBudget = daysLeft > 0 ? remaining / daysLeft : 0;
   const progress = allowance > 0 ? spent / allowance : 0;
+  const hour = now.getHours();
+  const greeting = hour < 12 ? 'Morning' : hour < 18 ? 'Afternoon' : 'Evening';
 
   const spentByCategory = categories.map(cat => ({
     ...cat,
@@ -134,16 +141,15 @@ export default function HomeScreen() {
       <ScrollView showsVerticalScrollIndicator={false}>
 
         <View style={styles.header}>
-          <Text style={styles.headerTitle}>UniSurvival</Text>
-          <Ionicons name="notifications-outline" size={22} color={colors.green} />
+          <Text style={styles.headerTitle} accessibilityRole="header">UniSurvival</Text>
         </View>
 
         <View style={styles.balanceArea}>
           <Text style={styles.greeting}>
-            Morning, {profile?.name || 'there'}
+            {greeting}, {profile?.name || 'there'}
           </Text>
-          <Text style={styles.balance}>
-            R{remaining.toFixed(0)}
+          <Text style={styles.balance} accessibilityLabel={`${formatRand(remaining)} left this month`}>
+            {formatRand(remaining)}
           </Text>
           <Text style={styles.balanceSub}>left this month</Text>
         </View>
@@ -151,7 +157,7 @@ export default function HomeScreen() {
         <View style={styles.heroCard}>
           <Text style={styles.heroLabel}>Daily budget</Text>
           <Text style={styles.heroAmount}>
-            R{dailyBudget.toFixed(0)} / day
+            {formatRand(Math.max(dailyBudget, 0))} / day
           </Text>
           <View style={styles.progressBg}>
             <View style={[styles.progressFill, { width: `${Math.min(progress * 100, 100)}%` }]} />
@@ -187,37 +193,51 @@ export default function HomeScreen() {
                   style={[styles.txnRow, i === tasks.length - 1 && { borderBottomWidth: 0 }]}
                   onPress={() => router.push('/tasks')}
                 >
-                  <Ionicons name="checkbox-outline" size={16} color={colors.green} />
+                  <View style={styles.taskIcon}>
+                    <Ionicons
+                      name={task.type === 'save' ? 'wallet-outline' : 'arrow-up-outline'}
+                      size={16}
+                      color={colors.greenText}
+                    />
+                  </View>
                   <View style={styles.txnInfo}>
                     <Text style={styles.txnName}>{task.title}</Text>
-                    <Text style={styles.txnDate}>{task.type} · {task.due_date}</Text>
+                    <Text style={styles.txnDate}>
+                      {task.type === 'save' ? 'Save' : 'Pay'} by {formatShortDate(task.due_date)}
+                    </Text>
                   </View>
                   {task.amount != null && (
-                    <Text style={styles.txnAmount}>R{task.amount}</Text>
+                    <Text style={styles.txnAmount}>{formatRand(task.amount)}</Text>
                   )}
                 </TouchableOpacity>
               ))
             )}
           </View>
-          <TouchableOpacity style={styles.calendarLink} onPress={() => router.push('/calendar')}>
-            <Ionicons name="calendar-outline" size={16} color={colors.blue} />
+          <TouchableOpacity
+            style={styles.calendarLink}
+            onPress={() => router.push('/calendar')}
+            accessibilityRole="link"
+          >
+            <Ionicons name="calendar-outline" size={18} color={colors.greenText} />
             <Text style={styles.calendarLinkText}>Open money calendar</Text>
           </TouchableOpacity>
         </View>
 
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Log Spending</Text>
+          <Text style={styles.sectionTitle}>This month by category</Text>
           <View style={styles.categoryRow}>
             {spentByCategory.map(cat => (
               <TouchableOpacity
                 key={cat.label}
                 style={styles.categoryItem}
                 onPress={() => router.push('/(tabs)/log')}
+                accessibilityRole="button"
+                accessibilityLabel={`Log ${cat.label} spending. ${formatRand(cat.spent)} so far`}
               >
-                <Ionicons name={cat.icon as any} size={26} color={colors.green} />
+                <Ionicons name={cat.icon as any} size={24} color={colors.green} />
                 <Text style={styles.categoryLabel}>{cat.label}</Text>
                 <Text style={styles.categorySpent}>
-                  R{cat.spent.toFixed(0)}
+                  {formatRand(cat.spent)}
                 </Text>
               </TouchableOpacity>
             ))}
@@ -251,7 +271,7 @@ export default function HomeScreen() {
                     <Text style={styles.txnDate}>{txn.note || 'No note'}</Text>
                   </View>
                   <Text style={styles.txnAmount}>
-                    - R{txn.amount.toFixed(0)}
+                    -{formatRand(txn.amount)}
                   </Text>
                 </View>
               ))
@@ -260,6 +280,7 @@ export default function HomeScreen() {
         </View>
 
       </ScrollView>
+      <Snackbar message={toast} onDismiss={() => setToast(null)} />
     </SafeAreaView>
   );
 }
@@ -286,13 +307,13 @@ function createStyles(colors: ThemeColors) {
       paddingBottom: 8,
     },
     greeting: {
-      fontSize: 13,
+      fontSize: 14,
       fontFamily: 'Roboto_400Regular',
       color: colors.grey,
       marginBottom: 8,
     },
     balance: {
-      fontSize: 40,
+      fontSize: 44,
       fontFamily: 'Roboto_700Bold',
       color: colors.textDark,
       letterSpacing: -1,
@@ -304,13 +325,13 @@ function createStyles(colors: ThemeColors) {
       marginTop: 4,
     },
     heroCard: {
-      backgroundColor: colors.deep,
+      backgroundColor: colors.hero,
       borderRadius: 16,
       padding: 16,
       marginHorizontal: 16,
       marginTop: 16,
       borderWidth: 1,
-      borderColor: colors.border,
+      borderColor: colors.heroBorder,
     },
     heroLabel: {
       fontSize: 12,
@@ -327,13 +348,14 @@ function createStyles(colors: ThemeColors) {
     progressBg: {
       backgroundColor: 'rgba(255,255,255,0.15)',
       borderRadius: 4,
-      height: 4,
+      height: 6,
+      overflow: 'hidden',
       marginBottom: 8,
     },
     progressFill: {
       backgroundColor: colors.green,
       borderRadius: 4,
-      height: 4,
+      height: 6,
     },
     progressRow: {
       flexDirection: 'row',
@@ -341,7 +363,7 @@ function createStyles(colors: ThemeColors) {
       alignItems: 'center',
     },
     progressLabel: {
-      fontSize: 11,
+      fontSize: 12,
       fontFamily: 'Roboto_400Regular',
       color: colors.onDeepMuted,
     },
@@ -352,9 +374,9 @@ function createStyles(colors: ThemeColors) {
       paddingVertical: 4,
     },
     chipText: {
-      fontSize: 11,
+      fontSize: 12,
       fontFamily: 'Roboto_500Medium',
-      color: colors.green,
+      color: colors.greenText,
     },
     section: { paddingHorizontal: 16, marginTop: 32 },
     sectionRow: {
@@ -370,9 +392,19 @@ function createStyles(colors: ThemeColors) {
       marginBottom: 16,
     },
     seeAll: {
-      fontSize: 12,
+      fontSize: 13,
       fontFamily: 'Roboto_500Medium',
-      color: colors.green,
+      color: colors.greenText,
+      paddingVertical: 8,
+      paddingLeft: 12,
+    },
+    taskIcon: {
+      width: 32,
+      height: 32,
+      borderRadius: 16,
+      backgroundColor: colors.softGreen,
+      alignItems: 'center',
+      justifyContent: 'center',
     },
     txnCard: {
       backgroundColor: colors.card,
@@ -385,25 +417,37 @@ function createStyles(colors: ThemeColors) {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 8,
-      marginTop: 16,
+      marginTop: 8,
+      paddingVertical: 12,
+      alignSelf: 'flex-start',
     },
     calendarLinkText: {
-      fontSize: 13,
+      fontSize: 14,
       fontFamily: 'Roboto_500Medium',
-      color: colors.blue,
+      color: colors.greenText,
     },
     categoryRow: {
       flexDirection: 'row',
-      justifyContent: 'space-between',
+      marginHorizontal: -4,
     },
-    categoryItem: { alignItems: 'center', gap: 8 },
+    categoryItem: {
+      flex: 1,
+      alignItems: 'center',
+      gap: 6,
+      paddingVertical: 12,
+      marginHorizontal: 4,
+      backgroundColor: colors.card,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
     categoryLabel: {
-      fontSize: 11,
+      fontSize: 12,
       fontFamily: 'Roboto_400Regular',
-      color: colors.grey,
+      color: colors.textMedium,
     },
     categorySpent: {
-      fontSize: 11,
+      fontSize: 13,
       fontFamily: 'Roboto_500Medium',
       color: colors.textDark,
     },
@@ -417,18 +461,18 @@ function createStyles(colors: ThemeColors) {
     },
     txnInfo: { flex: 1 },
     txnName: {
-      fontSize: 13,
+      fontSize: 14,
       fontFamily: 'Roboto_500Medium',
       color: colors.textDark,
     },
     txnDate: {
-      fontSize: 11,
+      fontSize: 12,
       fontFamily: 'Roboto_400Regular',
       color: colors.grey,
       marginTop: 4,
     },
     txnAmount: {
-      fontSize: 13,
+      fontSize: 14,
       fontFamily: 'Roboto_500Medium',
       color: colors.textDark,
     },

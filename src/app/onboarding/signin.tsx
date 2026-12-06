@@ -10,6 +10,8 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { OnboardingHeader } from '../../components/onboarding-header';
+import { PrimaryButton } from '../../components/primary-button';
 import { supabase } from '../../lib/supabase';
 import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
@@ -65,13 +67,12 @@ export default function SigninScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <TouchableOpacity style={styles.back} onPress={() => router.back()}>
-        <Text style={styles.backText}>Back</Text>
-      </TouchableOpacity>
+      <OnboardingHeader
+        title="Welcome back."
+        sub="Enter your email and we'll send you a sign-in code."
+      />
 
       <View style={styles.body}>
-        <Text style={styles.title}>Welcome back</Text>
-        <Text style={styles.sub}>Enter your email. We will send a sign-in code.</Text>
 
         <Text style={styles.label}>Email address</Text>
         <Pressable
@@ -112,15 +113,12 @@ export default function SigninScreen() {
           </Text>
         ) : null}
 
-        <TouchableOpacity
-          style={[styles.ctaBtn, loading && { opacity: 0.7 }]}
+        <PrimaryButton
+          label="Send code"
           onPress={handleContinue}
-          disabled={loading}
-        >
-          {loading
-            ? <ActivityIndicator color={colors.onAccent} />
-            : <Text style={styles.ctaBtnText}>Send code</Text>}
-        </TouchableOpacity>
+          loading={loading}
+          style={{ marginTop: 28 }}
+        />
       </View>
     </SafeAreaView>
   );
@@ -135,7 +133,7 @@ function createStyles(colors: ThemeColors) {
       fontFamily: 'Roboto_400Regular',
       color: colors.grey,
     },
-    body: { flex: 1, paddingHorizontal: 24, paddingTop: 24 },
+    body: { flex: 1, paddingHorizontal: 24, paddingTop: 16 },
     title: {
       fontSize: 28,
       fontFamily: 'Roboto_700Bold',
@@ -151,7 +149,7 @@ function createStyles(colors: ThemeColors) {
       lineHeight: 20,
     },
     label: {
-      fontSize: 11,
+      fontSize: 13,
       fontFamily: 'Roboto_400Regular',
       color: colors.grey,
       marginBottom: 8,
@@ -165,7 +163,7 @@ function createStyles(colors: ThemeColors) {
       borderBottomColor: colors.green,
     },
     input: {
-      fontSize: 15,
+      fontSize: 16,
       fontFamily: 'Roboto_400Regular',
       color: colors.textDark,
       padding: 0,
@@ -178,7 +176,7 @@ function createStyles(colors: ThemeColors) {
       lineHeight: 18,
     },
     link: {
-      color: colors.green,
+      color: colors.greenText,
       fontFamily: 'Roboto_500Medium',
     },
     ctaBtn: {

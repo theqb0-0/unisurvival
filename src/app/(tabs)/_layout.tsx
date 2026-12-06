@@ -19,7 +19,9 @@ function tabIcon(
         alignItems: 'center',
         justifyContent: 'center',
         paddingVertical: 4,
-        paddingHorizontal: 16,
+        paddingHorizontal: 18,
+        borderRadius: 16,
+        backgroundColor: focused ? colors.navPill : 'transparent',
       }}
     >
       <Ionicons
@@ -36,6 +38,7 @@ function tabLabel(text: string, colors: ThemeColors) {
     <Text
       style={{
         fontSize: 12,
+        marginTop: 2,
         fontFamily: focused ? 'Roboto_700Bold' : 'Roboto_400Regular',
         color: focused ? colors.navActive : colors.navInactive,
       }}
@@ -59,6 +62,7 @@ export default function TabLayout() {
           return (
             <Pressable
               {...rest}
+              accessibilityRole="tab"
               ref={ref as Ref<ComponentRef<typeof Pressable>>}
               android_ripple={{ color: 'transparent' }}
             />
@@ -68,8 +72,8 @@ export default function TabLayout() {
           backgroundColor: colors.canvas,
           borderTopWidth: 1,
           borderTopColor: colors.border,
-          height: 56 + insets.bottom,
-          paddingBottom: insets.bottom,
+          height: 68 + insets.bottom,
+          paddingBottom: insets.bottom + 6,
           paddingTop: 8,
         },
       }}

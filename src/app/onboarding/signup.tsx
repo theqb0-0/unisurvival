@@ -10,7 +10,12 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { OnboardingHeader } from '../../components/onboarding-header';
+import { PrimaryButton } from '../../components/primary-button';
 import { supabase } from '../../lib/supabase';
+
+/** Google sign-in isn't wired yet; keep the button hidden until it is. */
+const SHOW_GOOGLE = false;
 import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
 import { isValidEmail, mapAuthError } from '../../lib/auth-helpers';
@@ -65,11 +70,11 @@ export default function SignupScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.greenHeader}>
-        <Text style={styles.step}>Create account</Text>
-        <Text style={styles.title}>Let's get you in.</Text>
-        <Text style={styles.sub}>Free to start. No card needed.</Text>
-      </View>
+      <OnboardingHeader
+        title="Let's get you in."
+        sub="Free to start. No card needed."
+        step={{ current: 1, total: 3 }}
+      />
 
       <View style={styles.body}>
         <Text style={styles.label}>First name</Text>
@@ -111,19 +116,17 @@ export default function SignupScreen() {
         </Pressable>
 
         {inlineError ? (
-          <Text style={styles.inlineError}>{inlineError}</Text>
+          <Text style={styles.inlineError} accessibilityLiveRegion="polite">{inlineError}</Text>
         ) : null}
 
-        <TouchableOpacity
-          style={[styles.ctaBtn, loading && { opacity: 0.7 }]}
+        <PrimaryButton
+          label="Continue"
           onPress={handleContinue}
-          disabled={loading}
-        >
-          {loading
-            ? <ActivityIndicator color={colors.onAccent} />
-            : <Text style={styles.ctaBtnText}>Continue</Text>}
-        </TouchableOpacity>
+          loading={loading}
+          style={{ marginTop: 28 }}
+        />
 
+        {SHOW_GOOGLE && (<>
         <View style={styles.orRow}>
           <View style={styles.orLine} />
           <Text style={styles.orText}>or</Text>
@@ -133,6 +136,7 @@ export default function SignupScreen() {
         <TouchableOpacity style={styles.googleBtn}>
           <Text style={styles.googleBtnText}>Continue with Google</Text>
         </TouchableOpacity>
+        </>)}
 
         <Text style={styles.terms}>
           By continuing, you agree to our Terms and Privacy Policy.
@@ -153,7 +157,7 @@ function createStyles(colors: ThemeColors) {
       gap: 6,
     },
     step: {
-      fontSize: 11, fontFamily: 'Roboto_400Regular',
+      fontSize: 12, fontFamily: 'Roboto_400Regular',
       color: colors.onAccentMuted, letterSpacing: 0.8,
       textTransform: 'uppercase',
     },
@@ -165,9 +169,9 @@ function createStyles(colors: ThemeColors) {
       fontSize: 13, fontFamily: 'Roboto_400Regular',
       color: colors.onAccentMuted,
     },
-    body: { flex: 1, paddingHorizontal: 24, paddingTop: 28, gap: 6 },
+    body: { flex: 1, paddingHorizontal: 24, paddingTop: 8, gap: 6 },
     label: {
-      fontSize: 11, fontFamily: 'Roboto_400Regular',
+      fontSize: 13, fontFamily: 'Roboto_400Regular',
       color: colors.grey, marginBottom: 4, marginTop: 12,
     },
     inputRow: {
@@ -179,7 +183,7 @@ function createStyles(colors: ThemeColors) {
       borderBottomColor: colors.green,
     },
     input: {
-      fontSize: 15,
+      fontSize: 16,
       fontFamily: 'Roboto_400Regular',
       color: colors.textDark,
       padding: 0,
@@ -214,7 +218,7 @@ function createStyles(colors: ThemeColors) {
       fontSize: 14, fontFamily: 'Roboto_500Medium', color: colors.textDark,
     },
     terms: {
-      fontSize: 11, fontFamily: 'Roboto_400Regular',
+      fontSize: 12, fontFamily: 'Roboto_400Regular',
       color: colors.muted, textAlign: 'center',
       marginTop: 20, lineHeight: 16,
     },

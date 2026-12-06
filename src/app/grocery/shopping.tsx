@@ -13,6 +13,9 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Snackbar } from '../../components/snackbar';
 import { DEV_MOCK } from '../../lib/dev';
+import { ScreenHeader, HeaderAction } from '../../components/screen-header';
+import { PrimaryButton } from '../../components/primary-button';
+import { formatRand, formatShortDate } from '../../lib/format';
 import { supabase } from '../../lib/supabase';
 import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
@@ -190,18 +193,12 @@ export default function ShoppingListScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} hitSlop={12}>
-          <Ionicons name="chevron-back" size={24} color={colors.textDark} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Shopping list</Text>
-        <View style={{ width: 24 }} />
-      </View>
+      <ScreenHeader title="Shopping list" />
 
       <View style={styles.summaryCard}>
         <View style={styles.summaryRow}>
           <Text style={styles.summaryLabel}>Still to buy</Text>
-          <Text style={styles.summaryValue}>R{unboughtTotal.toFixed(0)}</Text>
+          <Text style={styles.summaryValue}>{formatRand(unboughtTotal)}</Text>
         </View>
         <View style={styles.summaryRow}>
           <Text style={styles.summaryLabel}>Food budget left</Text>
@@ -234,13 +231,7 @@ export default function ShoppingListScreen() {
               onChangeText={setNewPrice}
             />
           </View>
-          <TouchableOpacity
-            style={[styles.addBtn, saving && { opacity: 0.7 }]}
-            onPress={addItem}
-            disabled={saving}
-          >
-            <Text style={styles.addBtnText}>Add to list</Text>
-          </TouchableOpacity>
+          <PrimaryButton label="Add to list" onPress={addItem} loading={saving} style={{ marginTop: 4 }} />
         </View>
 
         <View style={styles.card}>
@@ -269,7 +260,7 @@ export default function ShoppingListScreen() {
                   </Text>
                   {item.estimated_price != null && (
                     <Text style={[styles.price, item.purchased && styles.nameBought]}>
-                      R{item.estimated_price}
+                      {formatRand(item.estimated_price)}
                     </Text>
                   )}
                 </TouchableOpacity>

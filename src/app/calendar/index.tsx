@@ -13,6 +13,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Snackbar } from '../../components/snackbar';
 import { DEV_MOCK } from '../../lib/dev';
 import { formatDueLabel, mockMoneyTasks, MoneyTask } from '../../lib/money-tasks';
+import { ScreenHeader, HeaderAction } from '../../components/screen-header';
+import { PrimaryButton } from '../../components/primary-button';
+import { formatRand, formatShortDate } from '../../lib/format';
 import { supabase } from '../../lib/supabase';
 import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
@@ -111,15 +114,10 @@ export default function MoneyCalendarScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} hitSlop={12}>
-          <Ionicons name="chevron-back" size={24} color={colors.textDark} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Money calendar</Text>
-        <TouchableOpacity onPress={() => router.push('/tasks')} hitSlop={12}>
-          <Ionicons name="add" size={26} color={colors.green} />
-        </TouchableOpacity>
-      </View>
+      <ScreenHeader
+        title="Money calendar"
+        right={<HeaderAction label="All tasks" icon="list" onPress={() => router.push('/tasks')} />}
+      />
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 32 }}>
         <View style={styles.monthRow}>
@@ -146,14 +144,19 @@ export default function MoneyCalendarScreen() {
               const iso = isoForDay(year, month, day);
               const hasTasks = tasksByDate.has(iso);
               const selected = iso === selectedIso;
+              const now = new Date();
+              const isToday = iso === isoForDay(now.getFullYear(), now.getMonth(), now.getDate());
               return (
                 <TouchableOpacity
                   key={iso}
-                  style={[styles.cell, selected && styles.cellSelected]}
+                  style={[styles.cell, isToday && styles.cellToday, selected && styles.cellSelected]}
                   onPress={() => setSelectedIso(iso)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  accessibilityLabel={`${formatDueLabel(iso)}${isToday ? ', today' : ''}${hasTasks ? ', has money tasks' : ''}`}
                 >
                   <Text style={[styles.cellText, selected && styles.cellTextSelected]}>{day}</Text>
-                  {hasTasks && <View style={styles.dot} />}
+                  <View style={[styles.dot, !hasTasks && { opacity: 0 }]} />
                 </TouchableOpacity>
               );
             })}
@@ -172,9 +175,9 @@ export default function MoneyCalendarScreen() {
               >
                 <View style={{ flex: 1 }}>
                   <Text style={styles.taskTitle}>{t.title}</Text>
-                  <Text style={styles.taskMeta}>{t.type}</Text>
+                  <Text style={styles.taskMeta}>{t.type === 'save' ? 'Save' : t.type === 'pay' ? 'Pay' : t.type}</Text>
                 </View>
-                {t.amount != null && <Text style={styles.taskAmount}>R{t.amount}</Text>}
+                {t.amount != null && <Text style={styles.taskAmount}>{formatRand(t.amount)}</Text>}
               </View>
             ))
           )}
@@ -235,7 +238,7 @@ function createStyles(colors: ThemeColors) {
     weekDay: {
       flex: 1,
       textAlign: 'center',
-      fontSize: 10,
+      fontSize: 12,
       fontFamily: 'Roboto_500Medium',
       color: colors.muted,
     },
@@ -248,29 +251,33 @@ function createStyles(colors: ThemeColors) {
       aspectRatio: 1,
       alignItems: 'center',
       justifyContent: 'center',
-      borderRadius: 8,
+      borderRadius: 12,
+    },
+    cellToday: {
+      borderWidth: 1.5,
+      borderColor: colors.green,
     },
     cellSelected: {
-      backgroundColor: colors.tint,
+      backgroundColor: colors.softGreen,
     },
     cellText: {
-      fontSize: 13,
+      fontSize: 15,
       fontFamily: 'Roboto_500Medium',
       color: colors.textDark,
     },
     cellTextSelected: {
-      color: colors.green,
+      color: colors.textDark,
       fontFamily: 'Roboto_700Bold',
     },
     dot: {
-      width: 5,
-      height: 5,
+      width: 6,
+      height: 6,
       borderRadius: 3,
       backgroundColor: colors.green,
       marginTop: 2,
     },
     dayHeading: {
-      fontSize: 13,
+      fontSize: 15,
       fontFamily: 'Roboto_700Bold',
       color: colors.textDark,
       paddingHorizontal: 16,
@@ -289,7 +296,7 @@ function createStyles(colors: ThemeColors) {
       color: colors.textDark,
     },
     taskMeta: {
-      fontSize: 11,
+      fontSize: 12,
       fontFamily: 'Roboto_400Regular',
       color: colors.grey,
       marginTop: 2,

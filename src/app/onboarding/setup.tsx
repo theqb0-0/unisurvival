@@ -10,7 +10,12 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { OnboardingHeader } from '../../components/onboarding-header';
+import { PrimaryButton } from '../../components/primary-button';
+import { ordinal } from '../../lib/format';
 import { supabase } from '../../lib/supabase';
+
+const PAYDAY_PRESETS = [1, 7, 15, 25];
 import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
 import { mapAuthError } from '../../lib/auth-helpers';
@@ -99,11 +104,12 @@ export default function SetupScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.greenHeader}>
-        <Text style={styles.step}>Quick setup</Text>
-        <Text style={styles.title}>Let's set you up.</Text>
-        <Text style={styles.sub}>Two things. Takes 30 seconds.</Text>
-      </View>
+      <OnboardingHeader
+        title="Let's set you up."
+        sub="Two things. Takes 30 seconds."
+        step={{ current: 3, total: 3 }}
+        showBack={false}
+      />
 
       <View style={styles.body}>
         <Text style={styles.label}>Monthly allowance</Text>
@@ -117,7 +123,7 @@ export default function SetupScreen() {
             style={[styles.input, { flex: 1 }]}
             placeholder="1500"
             placeholderTextColor={colors.muted}
-            keyboardType="numeric"
+            keyboardType="decimal-pad"
             value={allowance}
             onChangeText={setAllowance}
             onFocus={() => setAllowanceFocused(true)}
@@ -125,7 +131,25 @@ export default function SetupScreen() {
           />
         </Pressable>
 
-        <Text style={styles.label}>Arrives on the</Text>
+        <Text style={styles.label}>Money arrives on the</Text>
+        <View style={styles.presetRow}>
+          {PAYDAY_PRESETS.map(d => {
+            const on = payday === String(d);
+            return (
+              <Pressable
+                key={d}
+                onPress={() => setPayday(String(d))}
+                style={[styles.preset, on && styles.presetOn]}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: on }}
+                accessibilityLabel={`The ${ordinal(d)}`}
+              >
+                <Text style={[styles.presetText, on && styles.presetTextOn]}>{ordinal(d)}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        <Text style={styles.orDay}>Or type the day</Text>
         <Pressable
           onPress={() => paydayRef.current?.focus()}
           style={[styles.inputRow, paydayFocused && styles.inputRowFocused]}
@@ -135,7 +159,7 @@ export default function SetupScreen() {
             style={styles.input}
             placeholder="1"
             placeholderTextColor={colors.muted}
-            keyboardType="numeric"
+            keyboardType="number-pad"
             maxLength={2}
             value={payday}
             onChangeText={setPayday}
@@ -153,15 +177,12 @@ export default function SetupScreen() {
           You can update these any time in your Profile.
         </Text>
 
-        <TouchableOpacity
-          style={[styles.ctaBtn, loading && { opacity: 0.7 }]}
+        <PrimaryButton
+          label="Let's go"
           onPress={handleSetup}
-          disabled={loading}
-        >
-          {loading
-            ? <ActivityIndicator color={colors.onDeep} />
-            : <Text style={styles.ctaBtnText}>Let's go</Text>}
-        </TouchableOpacity>
+          loading={loading}
+          style={{ marginTop: 28 }}
+        />
       </View>
     </SafeAreaView>
   );
@@ -178,7 +199,7 @@ function createStyles(colors: ThemeColors) {
       gap: 6,
     },
     step: {
-      fontSize: 11, fontFamily: 'Roboto_400Regular',
+      fontSize: 12, fontFamily: 'Roboto_400Regular',
       color: colors.onAccentMuted,
       letterSpacing: 0.8, textTransform: 'uppercase',
     },
@@ -192,12 +213,21 @@ function createStyles(colors: ThemeColors) {
     },
     body: {
       flex: 1, paddingHorizontal: 24,
-      paddingTop: 28, gap: 6,
+      paddingTop: 8, gap: 6,
     },
     label: {
-      fontSize: 11, fontFamily: 'Roboto_400Regular',
-      color: colors.grey, marginBottom: 4, marginTop: 16,
+      fontSize: 13, fontFamily: 'Roboto_400Regular',
+      color: colors.textMedium, marginBottom: 4, marginTop: 16,
     },
+    presetRow: { flexDirection: 'row', gap: 8, marginTop: 4 },
+    preset: {
+      flex: 1, minHeight: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center',
+      borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card,
+    },
+    presetOn: { backgroundColor: colors.softGreen, borderColor: colors.green },
+    presetText: { fontSize: 15, fontFamily: 'Roboto_500Medium', color: colors.textMedium },
+    presetTextOn: { color: colors.textDark },
+    orDay: { fontSize: 13, fontFamily: 'Roboto_400Regular', color: colors.muted, marginTop: 12 },
     inputRow: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -210,13 +240,13 @@ function createStyles(colors: ThemeColors) {
       borderBottomColor: colors.green,
     },
     prefix: {
-      fontSize: 15, fontFamily: 'Roboto_500Medium', color: colors.green,
+      fontSize: 16, fontFamily: 'Roboto_500Medium', color: colors.greenText,
     },
     suffix: {
       fontSize: 15, fontFamily: 'Roboto_400Regular', color: colors.grey,
     },
     input: {
-      fontSize: 15,
+      fontSize: 16,
       fontFamily: 'Roboto_400Regular',
       color: colors.textDark,
       padding: 0,
@@ -229,7 +259,7 @@ function createStyles(colors: ThemeColors) {
       lineHeight: 18,
     },
     hint: {
-      fontSize: 11, fontFamily: 'Roboto_400Regular',
+      fontSize: 13, fontFamily: 'Roboto_400Regular',
       color: colors.muted, marginTop: 12,
     },
     ctaBtn: {

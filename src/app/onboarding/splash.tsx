@@ -25,12 +25,14 @@ export default function SplashScreen() {
         <TouchableOpacity
           style={styles.ctaBtn}
           onPress={() => router.push('/onboarding/problem')}
+          accessibilityRole="button"
         >
           <Text style={styles.ctaBtnText}>Get started</Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={styles.secondaryBtn}
           onPress={() => router.push('/onboarding/signin')}
+          accessibilityRole="button"
         >
           <Text style={styles.secondaryBtnText}>I already have an account</Text>
         </TouchableOpacity>
@@ -67,7 +69,7 @@ function createStyles(colors: ThemeColors) {
     markText: {
       fontSize: 28,
       fontFamily: 'Roboto_700Bold',
-      color: colors.onAccent,
+      color: colors.deep,
     },
     appName: {
       fontSize: 32,
@@ -87,22 +89,24 @@ function createStyles(colors: ThemeColors) {
     ctaBtn: {
       backgroundColor: colors.green,
       borderRadius: 14,
-      paddingVertical: 16,
+      minHeight: 52,
+      justifyContent: 'center',
       alignItems: 'center',
     },
     ctaBtnText: {
-      fontSize: 15,
-      fontFamily: 'Roboto_700Bold',
-      color: colors.onAccent,
+      fontSize: 16,
+      fontFamily: 'Roboto_500Medium',
+      color: colors.deep,
     },
     secondaryBtn: {
-      paddingVertical: 12,
+      minHeight: 48,
+      justifyContent: 'center',
       alignItems: 'center',
     },
     secondaryBtnText: {
-      fontSize: 13,
-      fontFamily: 'Roboto_400Regular',
-      color: colors.onDeepMuted,
+      fontSize: 15,
+      fontFamily: 'Roboto_500Medium',
+      color: colors.onDeep,
     },
   });
 }

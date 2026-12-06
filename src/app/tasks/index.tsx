@@ -21,6 +21,9 @@ import {
   MoneyTaskType,
   TASK_TYPES,
 } from '../../lib/money-tasks';
+import { ScreenHeader, HeaderAction } from '../../components/screen-header';
+import { PrimaryButton } from '../../components/primary-button';
+import { formatRand, formatShortDate } from '../../lib/format';
 import { supabase } from '../../lib/supabase';
 import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
@@ -169,11 +172,11 @@ export default function MoneyTasksScreen() {
           {task.title}
         </Text>
         <Text style={styles.taskMeta}>
-          {task.type} · {formatDueLabel(task.due_date)}
+          {task.type === 'save' ? 'Save' : task.type === 'pay' ? 'Pay' : task.type.charAt(0).toUpperCase() + task.type.slice(1)} by {formatDueLabel(task.due_date)}
         </Text>
       </View>
       {task.amount != null && (
-        <Text style={styles.taskAmount}>R{task.amount}</Text>
+        <Text style={styles.taskAmount}>{formatRand(task.amount)}</Text>
       )}
     </View>
   );
@@ -188,15 +191,10 @@ export default function MoneyTasksScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} hitSlop={12}>
-          <Ionicons name="chevron-back" size={24} color={colors.textDark} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Money tasks</Text>
-        <TouchableOpacity onPress={() => setModalOpen(true)} hitSlop={12}>
-          <Ionicons name="add" size={26} color={colors.green} />
-        </TouchableOpacity>
-      </View>
+      <ScreenHeader
+        title="Money tasks"
+        right={<HeaderAction label="New task" icon="add" onPress={() => setModalOpen(true)} />}
+      />
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 32 }}>
         <Text style={styles.lead}>
@@ -275,15 +273,7 @@ export default function MoneyTasksScreen() {
               ))}
             </View>
 
-            <TouchableOpacity
-              style={[styles.saveBtn, saving && { opacity: 0.7 }]}
-              onPress={handleCreate}
-              disabled={saving}
-            >
-              {saving
-                ? <ActivityIndicator color={colors.onAccent} />
-                : <Text style={styles.saveBtnText}>Save task</Text>}
-            </TouchableOpacity>
+            <PrimaryButton label="Save task" onPress={handleCreate} loading={saving} style={{ marginTop: 24 }} />
           </View>
         </View>
       </Modal>
@@ -352,7 +342,7 @@ function createStyles(colors: ThemeColors) {
       color: colors.muted,
     },
     taskMeta: {
-      fontSize: 11,
+      fontSize: 12,
       fontFamily: 'Roboto_400Regular',
       color: colors.grey,
       marginTop: 2,
@@ -393,7 +383,7 @@ function createStyles(colors: ThemeColors) {
       color: colors.textDark,
     },
     fieldLabel: {
-      fontSize: 11,
+      fontSize: 12,
       fontFamily: 'Roboto_400Regular',
       color: colors.grey,
       marginTop: 12,
@@ -426,7 +416,7 @@ function createStyles(colors: ThemeColors) {
       color: colors.muted,
     },
     typeChipTextActive: {
-      color: colors.green,
+      color: colors.greenText,
       fontFamily: 'Roboto_500Medium',
     },
     saveBtn: {

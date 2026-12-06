@@ -3,6 +3,9 @@ import { useMemo } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ThemeColors } from '../../theme/colors';
+
+/** Where the 59% figure comes from, shown under the stat. Fill this in before launch. */
+const STAT_SOURCE = '';
 import { useTheme } from '../../theme/ThemeContext';
 
 export default function ProblemScreen() {
@@ -23,6 +26,7 @@ export default function ProblemScreen() {
         <Text style={styles.statHead}>
           of students run out before month end.
         </Text>
+        {STAT_SOURCE ? <Text style={styles.source}>{STAT_SOURCE}</Text> : null}
         <Text style={styles.body}>
           Food goes first. Then transport. Then data. Then you borrow from
           someone who can't afford it either.{'\n\n'}
@@ -33,8 +37,9 @@ export default function ProblemScreen() {
       <TouchableOpacity
         style={styles.ctaBtn}
         onPress={() => router.push('/onboarding/signup')}
+        accessibilityRole="button"
       >
-        <Text style={styles.ctaBtnText}>Make it last. I am in.</Text>
+        <Text style={styles.ctaBtnText}>I'm in. Let's make it last.</Text>
       </TouchableOpacity>
 
     </SafeAreaView>
@@ -82,25 +87,29 @@ function createStyles(colors: ThemeColors) {
       color: colors.onDeepTitle,
       lineHeight: 28,
     },
-    body: {
-      fontSize: 14,
+    source: {
+      fontSize: 12,
       fontFamily: 'Roboto_400Regular',
-      color: colors.grey,
+      color: colors.onDeepMuted,
+    },
+    body: {
+      fontSize: 15,
+      fontFamily: 'Roboto_400Regular',
+      color: colors.onDeepMuted,
       lineHeight: 22,
       marginTop: 8,
     },
     ctaBtn: {
-      backgroundColor: 'transparent',
-      borderWidth: 0.5,
-      borderColor: colors.onDeep,
+      backgroundColor: colors.green,
       borderRadius: 14,
-      paddingVertical: 16,
+      minHeight: 52,
+      justifyContent: 'center',
       alignItems: 'center',
     },
     ctaBtnText: {
-      fontSize: 15,
-      fontFamily: 'Roboto_700Bold',
-      color: colors.onDeep,
+      fontSize: 16,
+      fontFamily: 'Roboto_500Medium',
+      color: colors.deep,
     },
   });
 }

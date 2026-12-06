@@ -1,3 +1,4 @@
+import { formatShortDate } from './format';
 export type MoneyTaskType = 'pay' | 'save' | 'plan';
 export type MoneyTaskStatus = 'open' | 'done';
 
@@ -37,6 +38,5 @@ export const mockMoneyTasks: MoneyTask[] = [
 ];
 
 export function formatDueLabel(isoDate: string) {
-  const d = new Date(isoDate + 'T12:00:00');
-  return d.toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' });
+  return formatShortDate(isoDate);
 }

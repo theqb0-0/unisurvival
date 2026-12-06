@@ -13,14 +13,17 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { PrimaryButton } from '../../components/primary-button';
+import { Snackbar } from '../../components/snackbar';
 import { DEV_MOCK } from '../../lib/dev';
+import { formatRand } from '../../lib/format';
 import { supabase } from '../../lib/supabase';
 import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
 
 const mockDebts = [
   { id: '1', name: 'Nandi', detail: 'Borrowed for groceries · 8 days ago', amount: 150, direction: 'i_owe', settled: false },
-  { id: '2', name: 'Payflex', detail: 'Woolworths order · Due 30 Jul', amount: 200, direction: 'i_owe', settled: false },
+  { id: '2', name: 'Payflex', detail: 'Woolworths order · Due 15 Dec', amount: 200, direction: 'i_owe', settled: false },
   { id: '3', name: 'Thabo', detail: 'Covered his lunch · 3 days ago', amount: 80, direction: 'owed_to_me', settled: false },
 ];
 
@@ -58,6 +61,8 @@ export default function DebtsScreen() {
   const [newDetail, setNewDetail] = useState('');
   const [newDirection, setNewDirection] = useState<'i_owe' | 'owed_to_me'>('i_owe');
   const [saving, setSaving] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
 
   const loadDebts = async () => {
     setLoading(true);
@@ -70,13 +75,14 @@ export default function DebtsScreen() {
       return;
     }
 
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('debts')
       .select('*')
       .eq('user_id', user.id)
       .eq('settled', false)
       .order('created_at', { ascending: false });
 
+    if (error) setToast("Couldn't load your debts. Check your connection.");
     setDebts(data || []);
     setLoading(false);
   };
@@ -92,7 +98,7 @@ export default function DebtsScreen() {
   const handleSettle = async (debt: any) => {
     Alert.alert(
       'Settle up',
-      `Mark R${debt.amount} with ${debt.name} as settled?`,
+      `Mark ${formatRand(debt.amount)} with ${debt.name} as settled?`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -103,10 +109,15 @@ export default function DebtsScreen() {
               setDebts(prev => prev.filter(d => d.id !== debt.id));
               return;
             }
-            await supabase
+            const { error } = await supabase
               .from('debts')
               .update({ settled: true })
               .eq('id', debt.id);
+            if (error) {
+              setToast(`Couldn't settle that. ${error.message}`);
+              return;
+            }
+            setToast(`Settled with ${debt.name}.`);
             loadDebts();
           },
         },
@@ -115,14 +126,16 @@ export default function DebtsScreen() {
   };
 
   const handleAddDebt = async () => {
+    const amountValue = parseFloat(newAmount.replace(',', '.'));
     if (!newName.trim()) {
-      Alert.alert('Quick check', 'Enter a name.');
+      setFormError('Add a name.');
       return;
     }
-    if (!newAmount.trim()) {
-      Alert.alert('Quick check', 'Enter an amount.');
+    if (!Number.isFinite(amountValue) || amountValue <= 0) {
+      setFormError('Add an amount above R0.');
       return;
     }
+    setFormError(null);
 
     setSaving(true);
 
@@ -132,7 +145,7 @@ export default function DebtsScreen() {
       const mock = {
         id: Date.now().toString(),
         name: newName,
-        amount: parseFloat(newAmount),
+        amount: amountValue,
         direction: newDirection,
         detail: newDetail || 'Just added',
         settled: false,
@@ -142,16 +155,20 @@ export default function DebtsScreen() {
       return;
     }
 
-    await supabase.from('debts').insert({
+    const { error } = await supabase.from('debts').insert({
       user_id: user.id,
       name: newName.trim(),
-      amount: parseFloat(newAmount),
+      amount: amountValue,
       direction: newDirection,
       detail: newDetail.trim() || null,
       settled: false,
     });
 
     setSaving(false);
+    if (error) {
+      setFormError(`Couldn't save. ${error.message}`);
+      return;
+    }
     resetModal();
     loadDebts();
   };
@@ -161,6 +178,7 @@ export default function DebtsScreen() {
     setNewAmount('');
     setNewDetail('');
     setNewDirection('i_owe');
+    setFormError(null);
     setSaving(false);
     setModalVisible(false);
   };
@@ -176,12 +194,14 @@ export default function DebtsScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>Debts</Text>
+        <Text style={styles.headerTitle} accessibilityRole="header">Debts</Text>
         <TouchableOpacity
           style={styles.addBtn}
           onPress={() => setModalVisible(true)}
+          accessibilityRole="button"
+          accessibilityLabel="Add a debt"
         >
-          <Ionicons name="add" size={16} color={colors.green} />
+          <Ionicons name="add" size={18} color={colors.greenText} />
           <Text style={styles.addBtnText}>Add</Text>
         </TouchableOpacity>
       </View>
@@ -193,14 +213,14 @@ export default function DebtsScreen() {
             <View>
               <Text style={styles.summaryLabel}>I owe</Text>
               <Text style={[styles.summaryAmount, { color: colors.grey }]}>
-                R{totalIOwe.toFixed(0)}
+                {formatRand(totalIOwe)}
               </Text>
             </View>
             <View style={styles.summaryDivider} />
             <View style={{ alignItems: 'flex-end' }}>
               <Text style={styles.summaryLabel}>Owed to me</Text>
-              <Text style={[styles.summaryAmount, { color: colors.green }]}>
-                R{totalOwed.toFixed(0)}
+              <Text style={[styles.summaryAmount, { color: colors.greenText }]}>
+                {formatRand(totalOwed)}
               </Text>
             </View>
           </View>
@@ -208,8 +228,8 @@ export default function DebtsScreen() {
             <Text style={styles.summaryNetLabel}>Net position</Text>
             <Text style={styles.summaryNetValue}>
               {net >= 0
-                ? `You are R${net.toFixed(0)} up overall`
-                : `You are R${Math.abs(net).toFixed(0)} down overall`
+                ? `${formatRand(net)} in your favour`
+                : `${formatRand(Math.abs(net))} more owed than owing to you`
               }
             </Text>
           </View>
@@ -217,7 +237,7 @@ export default function DebtsScreen() {
 
         {iOwe.length > 0 && (
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>I Owe</Text>
+            <Text style={styles.sectionTitle}>I owe</Text>
             {iOwe.map((debt, i) => (
               <View
                 key={debt.id}
@@ -232,12 +252,14 @@ export default function DebtsScreen() {
                   <Text style={styles.debtDetail}>{debt.detail}</Text>
                 </View>
                 <View style={styles.debtRight}>
-                  <Text style={[styles.debtAmount, { color: colors.grey }]}>
-                    R{debt.amount}
+                  <Text style={[styles.debtAmount, { color: colors.textDark }]}>
+                    {formatRand(debt.amount)}
                   </Text>
                   <TouchableOpacity
                     style={styles.settleBtn}
                     onPress={() => handleSettle(debt)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Settle ${formatRand(debt.amount)} with ${debt.name}`}
                   >
                     <Text style={styles.settleBtnText}>Settle up</Text>
                   </TouchableOpacity>
@@ -249,7 +271,7 @@ export default function DebtsScreen() {
 
         {owedToMe.length > 0 && (
           <View style={[styles.section, { marginBottom: 32 }]}>
-            <Text style={styles.sectionTitle}>Owed to Me</Text>
+            <Text style={styles.sectionTitle}>Owed to me</Text>
             {owedToMe.map((debt, i) => (
               <View
                 key={debt.id}
@@ -264,12 +286,14 @@ export default function DebtsScreen() {
                   <Text style={styles.debtDetail}>{debt.detail}</Text>
                 </View>
                 <View style={styles.debtRight}>
-                  <Text style={[styles.debtAmount, { color: colors.green }]}>
-                    R{debt.amount}
+                  <Text style={[styles.debtAmount, { color: colors.greenText }]}>
+                    {formatRand(debt.amount)}
                   </Text>
                   <TouchableOpacity
                     style={styles.settleBtn}
                     onPress={() => handleSettle(debt)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Mark ${formatRand(debt.amount)} from ${debt.name} as paid`}
                   >
                     <Text style={styles.settleBtnText}>Mark paid</Text>
                   </TouchableOpacity>
@@ -298,8 +322,13 @@ export default function DebtsScreen() {
 
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Add a debt</Text>
-              <TouchableOpacity onPress={resetModal}>
-                <Ionicons name="close" size={22} color={colors.grey} />
+              <TouchableOpacity
+                onPress={resetModal}
+                hitSlop={12}
+                accessibilityRole="button"
+                accessibilityLabel="Close"
+              >
+                <Ionicons name="close" size={24} color={colors.grey} />
               </TouchableOpacity>
             </View>
 
@@ -349,7 +378,7 @@ export default function DebtsScreen() {
                 style={[styles.modalInput, { flex: 1 }]}
                 placeholder="150"
                 placeholderTextColor={colors.muted}
-                keyboardType="numeric"
+                keyboardType="decimal-pad"
                 value={newAmount}
                 onChangeText={setNewAmount}
               />
@@ -366,21 +395,19 @@ export default function DebtsScreen() {
               />
             </View>
 
-            <TouchableOpacity
-              style={[styles.modalCta, saving && { opacity: 0.7 }]}
+            {formError && <Text style={styles.formError} accessibilityLiveRegion="polite">{formError}</Text>}
+            <PrimaryButton
+              label="Save debt"
               onPress={handleAddDebt}
-              disabled={saving}
-            >
-              {saving
-                ? <ActivityIndicator color={colors.onAccent} />
-                : <Text style={styles.modalCtaText}>Save debt</Text>
-              }
-            </TouchableOpacity>
+              loading={saving}
+              style={{ marginTop: 24 }}
+            />
 
           </View>
         </View>
       </Modal>
 
+      <Snackbar message={toast} onDismiss={() => setToast(null)} />
     </SafeAreaView>
   );
 }
@@ -399,11 +426,11 @@ function createStyles(colors: ThemeColors) {
     addBtn: {
       flexDirection: 'row', alignItems: 'center', gap: 4,
       backgroundColor: colors.card, borderRadius: 16,
-      paddingHorizontal: 12, paddingVertical: 8,
+      paddingHorizontal: 14, minHeight: 40,
       borderWidth: 1, borderColor: colors.border,
     },
     addBtnText: {
-      fontSize: 13, fontFamily: 'Roboto_500Medium', color: colors.green,
+      fontSize: 14, fontFamily: 'Roboto_500Medium', color: colors.greenText,
     },
     summaryCard: {
       backgroundColor: colors.card, borderRadius: 16, padding: 16,
@@ -415,7 +442,7 @@ function createStyles(colors: ThemeColors) {
       alignItems: 'center',
     },
     summaryLabel: {
-      fontSize: 11, fontFamily: 'Roboto_400Regular',
+      fontSize: 12, fontFamily: 'Roboto_400Regular',
       color: colors.grey, marginBottom: 4,
     },
     summaryAmount: {
@@ -430,10 +457,10 @@ function createStyles(colors: ThemeColors) {
       borderTopWidth: 0.5, borderTopColor: colors.softGreen,
     },
     summaryNetLabel: {
-      fontSize: 11, fontFamily: 'Roboto_400Regular', color: colors.grey,
+      fontSize: 12, fontFamily: 'Roboto_400Regular', color: colors.grey,
     },
     summaryNetValue: {
-      fontSize: 12, fontFamily: 'Roboto_500Medium', color: colors.textDark,
+      fontSize: 13, fontFamily: 'Roboto_500Medium', color: colors.textDark,
     },
     section: { paddingHorizontal: 16, marginTop: 32 },
     sectionTitle: {
@@ -446,33 +473,38 @@ function createStyles(colors: ThemeColors) {
       borderBottomColor: colors.hairline,
     },
     avatar: {
-      width: 36, height: 36, borderRadius: 18,
-      backgroundColor: colors.card,
+      width: 40, height: 40, borderRadius: 20,
+      backgroundColor: colors.softGreen,
       borderWidth: 1, borderColor: colors.border,
       alignItems: 'center', justifyContent: 'center',
     },
     avatarStore: { backgroundColor: colors.hairline },
     avatarText: {
-      fontSize: 14, fontFamily: 'Roboto_700Bold', color: colors.green,
+      fontSize: 15, fontFamily: 'Roboto_700Bold', color: colors.greenText,
     },
     debtInfo: { flex: 1 },
     debtName: {
-      fontSize: 13, fontFamily: 'Roboto_500Medium', color: colors.textDark,
+      fontSize: 15, fontFamily: 'Roboto_500Medium', color: colors.textDark,
     },
     debtDetail: {
-      fontSize: 11, fontFamily: 'Roboto_400Regular',
+      fontSize: 12, fontFamily: 'Roboto_400Regular',
       color: colors.grey, marginTop: 2,
     },
-    debtRight: { alignItems: 'flex-end', gap: 4 },
+    debtRight: { alignItems: 'flex-end', gap: 6 },
     debtAmount: {
-      fontSize: 14, fontFamily: 'Roboto_700Bold',
+      fontSize: 15, fontFamily: 'Roboto_700Bold',
     },
     settleBtn: {
-      backgroundColor: colors.softGreen, borderRadius: 20,
-      paddingHorizontal: 10, paddingVertical: 3,
+      backgroundColor: colors.softGreen, borderRadius: 18,
+      paddingHorizontal: 14, minHeight: 36, justifyContent: 'center',
     },
     settleBtnText: {
-      fontSize: 10, fontFamily: 'Roboto_500Medium', color: colors.green,
+      fontSize: 13, fontFamily: 'Roboto_500Medium', color: colors.greenText,
+    },
+    formError: {
+      fontSize: 13, fontFamily: 'Roboto_500Medium', color: colors.textDark,
+      marginTop: 16, backgroundColor: colors.softGreen, borderRadius: 10,
+      paddingHorizontal: 12, paddingVertical: 8,
     },
     emptyText: {
       fontSize: 13, fontFamily: 'Roboto_400Regular',
@@ -498,21 +530,21 @@ function createStyles(colors: ThemeColors) {
       flexDirection: 'row', gap: 10, marginBottom: 20,
     },
     dirBtn: {
-      flex: 1, paddingVertical: 10, borderRadius: 10,
-      borderWidth: 0.5, borderColor: colors.border,
+      flex: 1, minHeight: 44, justifyContent: 'center', borderRadius: 12,
+      borderWidth: 1, borderColor: colors.border,
       alignItems: 'center',
     },
     dirBtnActive: {
-      backgroundColor: colors.tint, borderColor: colors.softGreen,
+      backgroundColor: colors.softGreen, borderColor: colors.green,
     },
     dirBtnText: {
-      fontSize: 12, fontFamily: 'Roboto_400Regular', color: colors.muted,
+      fontSize: 14, fontFamily: 'Roboto_400Regular', color: colors.textMedium,
     },
     dirBtnTextActive: {
-      color: colors.green, fontFamily: 'Roboto_500Medium',
+      color: colors.textDark, fontFamily: 'Roboto_500Medium',
     },
     modalLabel: {
-      fontSize: 11, fontFamily: 'Roboto_400Regular',
+      fontSize: 13, fontFamily: 'Roboto_400Regular',
       color: colors.grey, marginBottom: 4, marginTop: 12,
     },
     modalInputRow: {
@@ -521,17 +553,10 @@ function createStyles(colors: ThemeColors) {
       paddingBottom: 10, gap: 6,
     },
     modalPrefix: {
-      fontSize: 15, fontFamily: 'Roboto_500Medium', color: colors.green,
+      fontSize: 16, fontFamily: 'Roboto_500Medium', color: colors.greenText,
     },
     modalInput: {
-      fontSize: 15, fontFamily: 'Roboto_400Regular', color: colors.textDark,
-    },
-    modalCta: {
-      backgroundColor: colors.green, borderRadius: 14,
-      paddingVertical: 16, alignItems: 'center', marginTop: 28,
-    },
-    modalCtaText: {
-      fontSize: 15, fontFamily: 'Roboto_700Bold', color: colors.onAccent,
+      fontSize: 16, flex: 1, paddingVertical: 6, fontFamily: 'Roboto_400Regular', color: colors.textDark,
     },
   });
 }

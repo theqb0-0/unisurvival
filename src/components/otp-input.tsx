@@ -91,20 +91,21 @@ function createStyles(colors: ThemeColors) {
     },
     box: {
       flex: 1,
-      height: 52,
-      borderRadius: 10,
-      backgroundColor: colors.input,
-      borderBottomWidth: 1.5,
-      borderBottomColor: colors.inputLine,
+      height: 56,
+      borderRadius: 12,
+      backgroundColor: colors.card,
+      borderWidth: 1.5,
+      borderColor: colors.inputLine,
       alignItems: 'center',
       justifyContent: 'center',
     },
     boxFilled: {
-      borderBottomColor: colors.green,
+      borderColor: colors.green,
       backgroundColor: colors.tint,
     },
     boxActive: {
-      borderBottomColor: colors.green,
+      borderColor: colors.green,
+      borderWidth: 2,
     },
     digit: {
       fontSize: 22,

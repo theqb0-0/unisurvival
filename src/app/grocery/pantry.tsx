@@ -13,6 +13,9 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Snackbar } from '../../components/snackbar';
 import { DEV_MOCK } from '../../lib/dev';
+import { ScreenHeader, HeaderAction } from '../../components/screen-header';
+import { PrimaryButton } from '../../components/primary-button';
+import { formatRand, formatShortDate } from '../../lib/format';
 import { supabase } from '../../lib/supabase';
 import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
@@ -41,6 +44,7 @@ export default function PantryScreen() {
   const [newQty, setNewQty] = useState('1');
   const [newUnit, setNewUnit] = useState('');
   const [saving, setSaving] = useState(false);
+  const [showAdd, setShowAdd] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   const load = async () => {
@@ -189,18 +193,22 @@ export default function PantryScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} hitSlop={12}>
-          <Ionicons name="chevron-back" size={24} color={colors.textDark} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Pantry</Text>
-        <View style={{ width: 24 }} />
-      </View>
+      <ScreenHeader
+        title="Pantry"
+        right={
+          <HeaderAction
+            label={showAdd ? 'Close' : 'Add'}
+            icon={showAdd ? 'close' : 'add'}
+            onPress={() => setShowAdd(v => !v)}
+          />
+        }
+      />
 
       <ScrollView
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32 }}
       >
+        {(showAdd || items.length === 0) && (
         <View style={styles.addCard}>
           <Text style={styles.addTitle}>Add to pantry</Text>
           <TextInput
@@ -227,14 +235,9 @@ export default function PantryScreen() {
               onChangeText={setNewUnit}
             />
           </View>
-          <TouchableOpacity
-            style={[styles.addBtn, saving && { opacity: 0.7 }]}
-            onPress={addItem}
-            disabled={saving}
-          >
-            <Text style={styles.addBtnText}>Save item</Text>
-          </TouchableOpacity>
+          <PrimaryButton label="Save item" onPress={addItem} loading={saving} style={{ marginTop: 4 }} />
         </View>
+        )}
 
         <View style={styles.card}>
           {items.length === 0 ? (
@@ -252,13 +255,23 @@ export default function PantryScreen() {
                     <Text style={styles.name}>{item.name}</Text>
                     <Text style={styles.meta}>
                       {item.quantity} {item.unit}
-                      {item.days_remaining != null ? ` · ${item.days_remaining}d left` : ''}
+                      {item.days_remaining != null ? ` · about ${item.days_remaining} days left` : ''}
                     </Text>
                   </View>
-                  <TouchableOpacity style={styles.usedBtn} onPress={() => useOne(item)}>
-                    <Text style={styles.usedBtnText}>Used</Text>
+                  <TouchableOpacity
+                    style={styles.usedBtn}
+                    onPress={() => useOne(item)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Used one ${item.name}`}
+                  >
+                    <Text style={styles.usedBtnText}>Used one</Text>
                   </TouchableOpacity>
-                  <TouchableOpacity onPress={() => deleteItem(item)} hitSlop={8}>
+                  <TouchableOpacity
+                    onPress={() => deleteItem(item)}
+                    hitSlop={12}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Remove ${item.name}`}
+                  >
                     <Ionicons name="trash-outline" size={18} color={colors.muted} />
                   </TouchableOpacity>
                 </View>
@@ -339,22 +352,22 @@ function createStyles(colors: ThemeColors) {
     info: { flex: 1 },
     name: { fontSize: 14, fontFamily: 'Roboto_500Medium', color: colors.textDark },
     meta: {
-      fontSize: 11,
+      fontSize: 12,
       fontFamily: 'Roboto_400Regular',
       color: colors.grey,
       marginTop: 2,
     },
     usedBtn: {
-      paddingHorizontal: 10,
-      paddingVertical: 6,
-      borderRadius: 8,
-      borderWidth: 1,
-      borderColor: colors.border,
+      paddingHorizontal: 14,
+      minHeight: 36,
+      justifyContent: 'center',
+      borderRadius: 18,
+      backgroundColor: colors.softGreen,
     },
     usedBtnText: {
-      fontSize: 11,
+      fontSize: 13,
       fontFamily: 'Roboto_500Medium',
-      color: colors.green,
+      color: colors.greenText,
     },
     empty: {
       textAlign: 'center',
