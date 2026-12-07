@@ -1,24 +1,24 @@
 {
   "expo": {
-    "name": "unisurvival",
-    "slug": "unisurvival",
+    "name": "Outlast",
+    "slug": "outlast",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "unisurvival",
+    "scheme": "outlast",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon"
+      "icon": "./assets/expo.icon",
+      "bundleIdentifier": "africa.outlast.app"
     },
     "android": {
-      "package": "com.unisurvival.app",
+      "package": "africa.outlast.app",
       "adaptiveIcon": {
         "backgroundColor": "#8FD400",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false,
-      "package": "com.anonymous.unisurvival"
+      "predictiveBackGestureEnabled": false
     },
     "web": {
       "output": "static",
