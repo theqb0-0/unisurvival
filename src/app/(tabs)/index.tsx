@@ -145,7 +145,7 @@ export default function HomeScreen() {
       >
         <View style={styles.top}>
           <Wordmark height={26} />
-          <IconButton Icon={CalendarDays} label="Money calendar" onPress={() => router.push('/calendar')} />
+          <IconButton Icon={CalendarDays} label="Money calendar" variant="plain" onPress={() => router.push('/calendar')} />
         </View>
 
         <View style={styles.greetRow}>
@@ -181,12 +181,11 @@ export default function HomeScreen() {
         {recap ? (
           <Card
             style={{ marginTop: space.lg }}
-            background={colors.tint}
             onPress={() => setRecapOpen(true)}
             accessibilityLabel="Open your payday recap"
           >
             <View style={styles.recapRow}>
-              <IconTile Icon={PartyPopper} tone="lime" fill="solid" size={52} />
+              <IconTile Icon={PartyPopper} tone="lime" size={48} />
               <View style={{ flex: 1 }}>
                 <Text style={styles.recapTitle}>Payday recap</Text>
                 <Text style={styles.body}>
@@ -241,7 +240,7 @@ export default function HomeScreen() {
         {goal ? (
           <Card style={{ marginTop: space.sm }} onPress={() => router.push('/tasks')} accessibilityLabel={`Saving goal: ${goal.title}`}>
             <View style={styles.recapRow}>
-              <IconTile Icon={Gift} tone="personal" size={52} />
+              <IconTile Icon={Gift} tone="personal" size={48} />
               <View style={{ flex: 1 }}>
                 <Text style={styles.recapTitle} numberOfLines={1}>
                   {goal.title}
@@ -411,8 +410,8 @@ function createStyles(colors: ThemeColors) {
     center: { alignItems: 'center', justifyContent: 'center' },
     content: { paddingHorizontal: space.md + 4, paddingBottom: NAV_CLEARANCE },
     top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: space.xs },
-    greetRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm, marginTop: space.lg },
-    greeting: { ...t.h1, color: colors.textDark, flexShrink: 1 },
+    greetRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm, marginTop: space.md },
+    greeting: { ...t.h2, color: colors.textDark, flexShrink: 1 },
     numberBlock: { marginTop: space.md },
     actions: { marginTop: space.lg },
     cardHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: space.xxs },

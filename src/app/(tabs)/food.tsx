@@ -173,7 +173,7 @@ export default function FoodScreen() {
         </View>
 
         {view.low.length > 0 ? (
-          <Card style={{ marginTop: space.md }} background={colors.tint}>
+          <Card style={{ marginTop: space.md }}>
             <View style={styles.bannerRow}>
               <IconTile Icon={TriangleAlert} tone="transport" size={36} />
               <View style={{ flex: 1 }}>

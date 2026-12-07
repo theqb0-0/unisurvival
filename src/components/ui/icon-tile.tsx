@@ -9,8 +9,12 @@ type Props = {
   Icon: LucideIcon;
   /** A category key gives that category's colour. lime is for the main action. */
   tone?: TileTone;
-  /** solid: strong colour (quick actions, selected). soft: tinted (list rows). */
-  fill?: 'solid' | 'soft';
+  /**
+   * solid: filled with the colour (the one loud action, a selected tile).
+   * soft: neutral tile, colour only in the icon (list rows).
+   * outline: card-coloured tile with a hairline border, colour only in the icon (quick actions).
+   */
+  fill?: 'solid' | 'soft' | 'outline';
   size?: number;
   /** Round instead of a rounded square. */
   round?: boolean;
@@ -19,18 +23,20 @@ type Props = {
 /** Coloured square that holds an icon. Decorative, so hidden from screen readers. */
 export function IconTile({ Icon, tone = 'neutral', fill = 'soft', size = 44, round }: Props) {
   const { colors, cats } = useTheme();
+  // MTN lesson: tiles stay neutral and the colour lives in the icon. Only solid tiles fill with colour.
+  const neutralBg = fill === 'outline' ? colors.card : colors.cardRaised;
   let bg: string;
   let ink: string;
   if (tone === 'lime') {
-    bg = fill === 'solid' ? colors.lime : colors.softGreen;
+    bg = fill === 'solid' ? colors.lime : neutralBg;
     ink = fill === 'solid' ? colors.onLime : colors.greenText;
   } else if (tone === 'neutral') {
-    bg = fill === 'solid' ? colors.primary : colors.cardRaised;
+    bg = fill === 'solid' ? colors.primary : neutralBg;
     ink = fill === 'solid' ? colors.onPrimary : colors.textDark;
   } else {
     const c = cats[tone];
-    bg = fill === 'solid' ? c.solid : c.soft;
-    ink = fill === 'solid' ? c.on : c.ink;
+    bg = fill === 'solid' ? c.solid : neutralBg;
+    ink = fill === 'solid' ? c.on : c.icon;
   }
   return (
     <View
@@ -41,11 +47,13 @@ export function IconTile({ Icon, tone = 'neutral', fill = 'soft', size = 44, rou
         height: size,
         borderRadius: round ? size / 2 : size * 0.34,
         backgroundColor: bg,
+        borderWidth: fill === 'outline' ? 1 : 0,
+        borderColor: colors.border,
         alignItems: 'center',
         justifyContent: 'center',
       }}
     >
-      <Icon size={size >= 64 ? 30 : Math.round(size * 0.46)} color={ink} strokeWidth={2.2} />
+      <Icon size={size >= 64 ? 28 : Math.round(size * 0.46)} color={ink} strokeWidth={2} />
     </View>
   );
 }

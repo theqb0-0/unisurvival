@@ -2,6 +2,8 @@ import type { LucideIcon } from 'lucide-react-native';
 import {
   BookOpen,
   Bus,
+  Dumbbell,
+  Music,
   Ellipsis,
   PartyPopper,
   Shirt,
@@ -26,6 +28,8 @@ export const CATEGORIES: Category[] = [
   { key: 'social', label: 'Social', Icon: PartyPopper },
   { key: 'emergency', label: 'Emergency', Icon: Siren },
   { key: 'books', label: 'Textbooks', Icon: BookOpen },
+  { key: 'fitness', label: 'Hobbies', Icon: Dumbbell },
+  { key: 'music', label: 'Music', Icon: Music },
   { key: 'other', label: 'Other', Icon: Ellipsis },
 ];
 

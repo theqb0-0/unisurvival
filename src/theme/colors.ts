@@ -18,6 +18,8 @@ export const lightColors = {
   onLime: '#121214',
   grey: '#6B6F68',
   deep: '#121214',
+  brandFrom: '#A6E22E',
+  brandTo: '#76B900',
   textDark: '#141516',
   textMedium: '#5C605A',
   navActive: '#121214',
@@ -77,6 +79,8 @@ export const darkColors: ThemeColors = {
   onLime: '#121214',
   grey: '#A3A6A0',
   deep: '#121214',
+  brandFrom: '#A6E22E',
+  brandTo: '#76B900',
   textDark: '#F2F3EF',
   textMedium: '#A3A6A0',
   navActive: '#F2F3EF',
@@ -120,7 +124,7 @@ export const darkColors: ThemeColors = {
 /**
  * Every spending category owns a colour.
  * solid: runway blocks, bars, filled icon tiles. soft: tile and chip backgrounds.
- * ink: icon and text on soft. on: icon on solid.
+ * ink: text on soft. on: icon on solid. icon: the category's icon on a neutral tile (MTN lesson: colour lives in the icon).
  */
 export type CategoryKey =
   | 'food'
@@ -130,30 +134,36 @@ export type CategoryKey =
   | 'social'
   | 'books'
   | 'emergency'
+  | 'fitness'
+  | 'music'
   | 'other';
 
-export type CategoryColor = { solid: string; soft: string; ink: string; on: string };
+export type CategoryColor = { solid: string; soft: string; ink: string; on: string; icon: string };
 export type CategoryColors = Record<CategoryKey, CategoryColor>;
 
 /** Earth palette (chosen 7 Dec 2026): even brightness and strength, so the set reads as one family. Lime stays the brand colour. */
 export const lightCategories: CategoryColors = {
-  food: { solid: '#DE8366', soft: '#F8E6E0', ink: '#6D2B16', on: '#121214' },
-  transport: { solid: '#C7943C', soft: '#F4EAD8', ink: '#5F3900', on: '#121214' },
-  data: { solid: '#18B1CD', soft: '#D1EFF5', ink: '#004E63', on: '#121214' },
-  personal: { solid: '#DE7D8D', soft: '#F8E5E8', ink: '#6D2736', on: '#121214' },
-  social: { solid: '#46B68C', soft: '#DAF0E8', ink: '#005235', on: '#121214' },
-  books: { solid: '#D58B4B', soft: '#F7E8DB', ink: '#673200', on: '#121214' },
-  emergency: { solid: '#61A3E6', soft: '#DFEDFA', ink: '#0A4475', on: '#121214' },
-  other: { solid: '#A79B9E', soft: '#EDEBEC', ink: '#4A3F42', on: '#121214' },
+  food: { solid: '#DE8366', soft: '#F8E6E0', ink: '#6D2B16', on: '#121214', icon: '#AF583D' },
+  transport: { solid: '#C7943C', soft: '#F4EAD8', ink: '#5F3900', on: '#121214', icon: '#9B6A00' },
+  data: { solid: '#18B1CD', soft: '#D1EFF5', ink: '#004E63', on: '#121214', icon: '#0085A0' },
+  personal: { solid: '#DE7D8D', soft: '#F8E5E8', ink: '#6D2736', on: '#121214', icon: '#AF5364' },
+  social: { solid: '#46B68C', soft: '#DAF0E8', ink: '#005235', on: '#121214', icon: '#008A63' },
+  books: { solid: '#D58B4B', soft: '#F7E8DB', ink: '#673200', on: '#121214', icon: '#A7611A' },
+  emergency: { solid: '#61A3E6', soft: '#DFEDFA', ink: '#0A4475', on: '#121214', icon: '#3678B8' },
+  fitness: { solid: '#819AE9', soft: '#E3EBFF', ink: '#323F6D', on: '#121214', icon: '#596FBB' },
+  music: { solid: '#BD86CF', soft: '#F4E5F9', ink: '#54345E', on: '#121214', icon: '#915CA2' },
+  other: { solid: '#A79B9E', soft: '#EDEBEC', ink: '#4A3F42', on: '#121214', icon: '#7C7174' },
 };
 
 export const darkCategories: CategoryColors = {
-  food: { solid: '#DE8366', soft: '#483431', ink: '#E8A894', on: '#121214' },
-  transport: { solid: '#C7943C', soft: '#433828', ink: '#D8B476', on: '#121214' },
-  data: { solid: '#18B1CD', soft: '#1D3E48', ink: '#5DC8DC', on: '#121214' },
-  personal: { solid: '#DE7D8D', soft: '#48333A', ink: '#E8A4AF', on: '#121214' },
-  social: { solid: '#46B68C', soft: '#273F39', ink: '#7ECCAE', on: '#121214' },
-  books: { solid: '#D58B4B', soft: '#46362B', ink: '#E2AE81', on: '#121214' },
-  emergency: { solid: '#61A3E6', soft: '#2D3B4D', ink: '#90BFEE', on: '#121214' },
-  other: { solid: '#A79B9E', soft: '#3C3A3D', ink: '#C1B9BB', on: '#121214' },
+  food: { solid: '#DE8366', soft: '#483431', ink: '#E8A894', on: '#121214', icon: '#DE8366' },
+  transport: { solid: '#C7943C', soft: '#433828', ink: '#D8B476', on: '#121214', icon: '#C7943C' },
+  data: { solid: '#18B1CD', soft: '#1D3E48', ink: '#5DC8DC', on: '#121214', icon: '#18B1CD' },
+  personal: { solid: '#DE7D8D', soft: '#48333A', ink: '#E8A4AF', on: '#121214', icon: '#DE7D8D' },
+  social: { solid: '#46B68C', soft: '#273F39', ink: '#7ECCAE', on: '#121214', icon: '#46B68C' },
+  books: { solid: '#D58B4B', soft: '#46362B', ink: '#E2AE81', on: '#121214', icon: '#D58B4B' },
+  emergency: { solid: '#61A3E6', soft: '#2D3B4D', ink: '#90BFEE', on: '#121214', icon: '#61A3E6' },
+  fitness: { solid: '#819AE9', soft: '#2B3248', ink: '#A7BBF9', on: '#121214', icon: '#819AE9' },
+  music: { solid: '#BD86CF', soft: '#3B2C40', ink: '#D6ACE4', on: '#121214', icon: '#BD86CF' },
+  other: { solid: '#A79B9E', soft: '#3C3A3D', ink: '#C1B9BB', on: '#121214', icon: '#A79B9E' },
 };

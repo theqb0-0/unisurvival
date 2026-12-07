@@ -1,16 +1,18 @@
 import { X } from 'lucide-react-native';
-import { ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { ComponentRef, ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   Easing,
-  KeyboardAvoidingView,
+  Keyboard,
   Modal,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ThemeColors } from '../../theme/colors';
@@ -34,6 +36,36 @@ export function Sheet({ visible, onClose, title, children, footer }: Props) {
   const insets = useSafeAreaInsets();
   const anim = useRef(new Animated.Value(0)).current;
   const [mounted, setMounted] = useState(visible);
+  // Lift the sheet above the keyboard on both platforms, so the field you type in stays in view.
+  const [keyboard, setKeyboard] = useState(0);
+  const { height: windowHeight } = useWindowDimensions();
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const scrollY = useRef(0);
+  const footerH = useRef(0);
+
+  useEffect(() => {
+    const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', e =>
+    {
+      const kb = e.endCoordinates.height;
+      setKeyboard(kb);
+      // Once the sheet has lifted, scroll the field being typed in above the keyboard and the footer.
+      setTimeout(() => {
+        const input = TextInput.State.currentlyFocusedInput() as unknown as {
+          measureInWindow?: (cb: (x: number, y: number, w: number, h: number) => void) => void;
+        } | null;
+        input?.measureInWindow?.((_x, y, _w, h) => {
+          const visibleBottom = windowHeight - kb - footerH.current - 16;
+          const overflow = y + h - visibleBottom;
+          if (overflow > 0) scrollRef.current?.scrollTo({ y: scrollY.current + overflow, animated: true });
+        });
+      }, 120);
+    });
+    const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setKeyboard(0));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
 
   useEffect(() => {
     if (visible) setMounted(true);
@@ -53,12 +85,19 @@ export function Sheet({ visible, onClose, title, children, footer }: Props) {
 
   return (
     <Modal transparent visible={mounted} animationType="none" onRequestClose={onClose} statusBarTranslucent>
-      <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <View style={[styles.fill, { paddingBottom: keyboard }]}>
         <Animated.View style={[StyleSheet.absoluteFill, styles.overlay, { opacity: anim }]}>
           <Pressable style={styles.fill} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" />
         </Animated.View>
         <Animated.View
-          style={[styles.panel, { paddingBottom: insets.bottom + space.md, transform: [{ translateY }] }]}
+          style={[
+            styles.panel,
+            {
+              paddingBottom: keyboard ? space.sm : insets.bottom + space.md,
+              maxHeight: windowHeight - keyboard - insets.top - 16,
+              transform: [{ translateY }],
+            },
+          ]}
           accessibilityViewIsModal
         >
           <View style={styles.handle} />
@@ -70,12 +109,25 @@ export function Sheet({ visible, onClose, title, children, footer }: Props) {
               <IconButton Icon={X} label="Close" onPress={onClose} variant="plain" />
             </View>
           ) : null}
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body} bounces={false}>
+          <ScrollView
+            ref={scrollRef}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={styles.body}
+            bounces={false}
+            scrollEventThrottle={16}
+            onScroll={e => {
+              scrollY.current = e.nativeEvent.contentOffset.y;
+            }}
+          >
             {children}
           </ScrollView>
-          {footer ? <View style={styles.footer}>{footer}</View> : null}
+          {footer ? (
+            <View style={styles.footer} onLayout={e => (footerH.current = e.nativeEvent.layout.height)}>
+              {footer}
+            </View>
+          ) : null}
         </Animated.View>
-      </KeyboardAvoidingView>
+      </View>
     </Modal>
   );
 }
@@ -88,7 +140,6 @@ function createStyles(colors: ThemeColors) {
       backgroundColor: colors.canvas,
       borderTopLeftRadius: radius.xl + 4,
       borderTopRightRadius: radius.xl + 4,
-      maxHeight: '92%',
       paddingTop: space.xs,
     },
     handle: {

@@ -6,7 +6,7 @@ import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
 import { fonts, radius } from '../../theme/tokens';
 
-type Variant = 'primary' | 'secondary' | 'ghost' | 'lime' | 'onDark';
+type Variant = 'primary' | 'secondary' | 'ghost' | 'lime' | 'onDark' | 'ink' | 'inkOutline';
 type Size = 'lg' | 'md' | 'sm';
 
 type Props = {
@@ -16,6 +16,7 @@ type Props = {
    * primary: the one main action per screen. Charcoal pill in light, lime pill in dark.
    * secondary: outline pill, usually with an icon. Sits beside the main button.
    * ghost: text only. lime: on charcoal surfaces. onDark: text only, on charcoal.
+   * ink / inkOutline: charcoal pill and charcoal outline pill, for the lime brand surface (splash).
    */
   variant?: Variant;
   size?: Size;
@@ -57,6 +58,8 @@ export function Button({
     ghost: colors.textDark,
     lime: colors.onLime,
     onDark: colors.heroText,
+    ink: colors.heroText,
+    inkOutline: colors.deep,
   }[variant];
   const iconSize = TEXT[size] + 4;
 
@@ -112,6 +115,8 @@ function createStyles(colors: ThemeColors) {
     ghost: { backgroundColor: 'transparent' },
     lime: { backgroundColor: colors.lime },
     onDark: { backgroundColor: 'transparent' },
+    ink: { backgroundColor: colors.deep },
+    inkOutline: { backgroundColor: 'transparent', borderWidth: 1.5, borderColor: colors.deep },
     disabled: { opacity: 0.4 },
     pressed: { opacity: 0.9, transform: [{ translateY: 2 }] },
     label: { fontFamily: fonts.heading },

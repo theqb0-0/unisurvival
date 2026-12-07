@@ -34,6 +34,7 @@ export default function ShoppingScreen() {
   const [trolley, setTrolley] = useState<Record<string, number>>({});
   const [name, setName] = useState('');
   const [price, setPrice] = useState('');
+  const [qty, setQty] = useState('1');
   const [addError, setAddError] = useState<string | null>(null);
   const [pricing, setPricing] = useState<ShoppingItem | null>(null);
   const [priceText, setPriceText] = useState('');
@@ -65,10 +66,18 @@ export default function ShoppingScreen() {
   const signedIn = async () => (await supabase.auth.getUser()).data.user;
 
   const addItem = async () => {
-    const n = name.trim();
-    const p = price.trim() ? parseRand(price) : null;
+    const each = price.trim() ? parseRand(price) : null;
+    if (each !== null && (!Number.isFinite(each) || each < 0)) return setAddError('Price must be a number.');
+    const q = Math.max(1, Math.min(99, parseInt(qty, 10) || 1));
+    // In Shop mode the name is optional: most people just want the price and how many.
+    let n = name.trim();
+    if (!n && mode === 'shop') {
+      if (each === null) return setAddError('Add the price.');
+      n = `Item ${items.length + 1}`;
+    }
     if (!n) return setAddError('Add an item name.');
-    if (p !== null && (!Number.isFinite(p) || p < 0)) return setAddError('Price must be a number.');
+    if (q > 1) n = `${q} × ${n}`;
+    const p = each !== null ? Math.round(each * q * 100) / 100 : null;
     setAddError(null);
     const user = await signedIn();
     let added: ShoppingItem;
@@ -87,6 +96,7 @@ export default function ShoppingScreen() {
     setItems(prev => [...prev, added]);
     setName('');
     setPrice('');
+    setQty('1');
     // In Shop mode, something added with a price is already in the trolley.
     if (mode === 'shop' && p !== null) setTrolley(prev => ({ ...prev, [added.id]: p }));
   };
@@ -259,14 +269,29 @@ export default function ShoppingScreen() {
           )}
         </Card>
 
-        <View style={styles.addRow}>
-          <View style={{ flex: 2 }}>
-            <Field label={mode === 'shop' ? 'Not on the list?' : 'Add an item'} value={name} onChangeText={setName} placeholder="Like bread" maxLength={40} returnKeyType="next" />
+        {mode === 'shop' ? (
+          <>
+            <Text style={styles.addTitle}>Not on the list?</Text>
+            <View style={styles.addRow}>
+              <View style={{ flex: 2 }}>
+                <Field label="Price each" money value={price} onChangeText={setPrice} placeholder="0" maxLength={8} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Field label="How many" value={qty} onChangeText={x => setQty(x.replace(/[^0-9]/g, ''))} keyboardType="number-pad" maxLength={2} />
+              </View>
+            </View>
+            <Field label="Name (optional)" value={name} onChangeText={setName} placeholder="Like bread" maxLength={40} />
+          </>
+        ) : (
+          <View style={styles.addRow}>
+            <View style={{ flex: 2 }}>
+              <Field label="Add an item" value={name} onChangeText={setName} placeholder="Like bread" maxLength={40} returnKeyType="next" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Field label="Price" money value={price} onChangeText={setPrice} placeholder="0" maxLength={8} />
+            </View>
           </View>
-          <View style={{ flex: 1 }}>
-            <Field label="Price" money value={price} onChangeText={setPrice} placeholder="0" maxLength={8} />
-          </View>
-        </View>
+        )}
         {addError ? <Text style={styles.error}>{addError}</Text> : null}
         <Button label="Add" icon={Plus} variant="secondary" size="md" style={{ marginTop: space.sm }} onPress={addItem} />
         {mode === 'list' && listTotal > 0 ? (
@@ -369,6 +394,7 @@ function createStyles(colors: ThemeColors) {
     },
     boxOn: { backgroundColor: colors.lime, borderColor: colors.lime },
     name: { ...t.bodyStrong, color: colors.textDark, flex: 1 },
+    addTitle: { ...t.h3, color: colors.textDark, marginTop: space.lg },
     nameDone: { color: colors.textMedium },
     est: { ...t.caption, color: colors.textMedium },
     addRow: { flexDirection: 'row', gap: space.sm, marginTop: space.sm },

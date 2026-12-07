@@ -152,7 +152,7 @@ export default function MoneyScreen() {
           <Header
             eyebrow={`Until payday, ${formatShortDate(isoDate(view.cycle.end))}`}
             title="Money"
-            right={<IconButton Icon={CalendarDays} label={`${month} calendar`} onPress={() => router.push('/calendar')} />}
+            right={<IconButton Icon={CalendarDays} label={`${month} calendar`} variant="plain" onPress={() => router.push('/calendar')} />}
           />
         </View>
 

@@ -19,7 +19,7 @@ const tabular: TextStyle['fontVariant'] = ['tabular-nums'];
 /** Text styles without colour. Add the colour in the screen's createStyles. */
 export const type = {
   /** The one big number on a screen: safe to spend today */
-  hero: { fontFamily: fonts.display, fontSize: 88, lineHeight: 96, letterSpacing: -3.5, fontVariant: tabular },
+  hero: { fontFamily: fonts.display, fontSize: 68, lineHeight: 76, letterSpacing: -2.5, fontVariant: tabular },
   /** Screen titles */
   title: { fontFamily: fonts.display, fontSize: 30, lineHeight: 36, letterSpacing: -0.6 },
   /** Greeting and big section openers */
@@ -36,7 +36,7 @@ export const type = {
 
 /** Amount sizes, all Sora with tabular figures so numbers don't jump. */
 export const amountSize = {
-  hero: { fontSize: 88, lineHeight: 96, letterSpacing: -3.5 },
+  hero: { fontSize: 68, lineHeight: 76, letterSpacing: -2.5 },
   xl: { fontSize: 44, lineHeight: 52, letterSpacing: -1.2 },
   lg: { fontSize: 28, lineHeight: 34, letterSpacing: -0.6 },
   md: { fontSize: 18, lineHeight: 24, letterSpacing: -0.2 },

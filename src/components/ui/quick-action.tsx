@@ -14,7 +14,7 @@ type Props = {
   accessibilityHint?: string;
 };
 
-/** Big solid colour tile with a label under it. Four in a row on Home. */
+/** Tile with a label under it. Four in a row on Home. Only the lime one is filled; the rest carry colour in the icon. */
 export function QuickAction({ label, Icon, tone = 'lime', onPress, accessibilityHint }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
@@ -26,7 +26,7 @@ export function QuickAction({ label, Icon, tone = 'lime', onPress, accessibility
       accessibilityHint={accessibilityHint}
       style={({ pressed }) => [styles.wrap, pressed && styles.pressed]}
     >
-      <IconTile Icon={Icon} tone={tone} fill="solid" size={76} />
+      <IconTile Icon={Icon} tone={tone} fill={tone === 'lime' ? 'solid' : 'outline'} size={64} />
       <Text style={styles.label} numberOfLines={1}>
         {label}
       </Text>

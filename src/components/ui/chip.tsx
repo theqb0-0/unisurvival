@@ -55,17 +55,19 @@ type PillProps = {
 /** Small status label. Not tappable. */
 export function Pill({ label, tone = 'neutral', onHero }: PillProps) {
   const { colors } = useTheme();
-  const map = {
-    good: [colors.statusGoodSoft, onHero ? colors.statusGood : colors.greenText],
-    tight: [colors.statusTightSoft, onHero ? colors.statusTight : colors.textDark],
-    slow: [colors.statusSlowSoft, onHero ? colors.statusSlow : colors.textDark],
-    lime: [colors.lime, colors.onLime],
-    neutral: [onHero ? colors.heroTrack : colors.cardRaised, onHero ? colors.heroText : colors.textMedium],
-  } as const;
-  const [bg, ink] = map[tone];
+  // MTN lesson: status is a word, not a coloured capsule. A small dot carries the tone.
+  const dot = {
+    good: colors.green,
+    tight: colors.statusTight,
+    slow: colors.statusSlow,
+    lime: colors.lime,
+    neutral: onHero ? colors.heroMuted : colors.textMedium,
+  }[tone];
+  const ink = onHero ? colors.heroText : colors.textMedium;
   return (
-    <View style={{ backgroundColor: bg, borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 6 }}>
-      <Text style={{ fontFamily: fonts.medium, fontSize: 13, lineHeight: 18, color: ink }}>{label}</Text>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+      <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: dot }} />
+      <Text style={{ fontFamily: fonts.medium, fontSize: 14, lineHeight: 20, color: ink }}>{label}</Text>
     </View>
   );
 }

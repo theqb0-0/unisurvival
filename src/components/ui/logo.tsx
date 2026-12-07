@@ -3,7 +3,7 @@ import Svg, { Path } from 'react-native-svg';
 import { useTheme } from '../../theme/ThemeContext';
 import { MARK_RING, WORDMARK_BAR, WORDMARK_LETTERS, WORDMARK_VIEWBOX } from './logo-paths';
 
-type Tone = 'auto' | 'onDark' | 'onLight';
+type Tone = 'auto' | 'onDark' | 'onLight' | 'onLime';
 
 /** The notched O. Lime ring by default. */
 export function LogoMark({ size = 40, color }: { size?: number; color?: string }) {
@@ -17,13 +17,13 @@ export function LogoMark({ size = 40, color }: { size?: number; color?: string }
 
 /**
  * The long-t wordmark. Height sets the size; width follows the 4188:800 ratio.
- * tone: 'onDark' for charcoal or hero surfaces, 'onLight' for cream or white, 'auto' follows the theme.
+ * tone: 'onDark' for charcoal or hero surfaces, 'onLight' for cream or white, 'onLime' for the lime brand surface, 'auto' follows the theme.
  */
 export function Wordmark({ height = 28, tone = 'auto' }: { height?: number; tone?: Tone }) {
   const { colors, mode } = useTheme();
   const dark = tone === 'onDark' || (tone === 'auto' && mode === 'dark');
   const letters = dark ? colors.heroText : colors.deep;
-  const bar = dark ? colors.lime : colors.green;
+  const bar = tone === 'onLime' ? colors.deep : dark ? colors.lime : colors.green;
   return (
     <View accessible accessibilityRole="image" accessibilityLabel="Outlast">
       <Svg height={height} width={(height * 4188) / 800} viewBox={WORDMARK_VIEWBOX}>
