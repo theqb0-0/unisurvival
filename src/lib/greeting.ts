@@ -36,5 +36,6 @@ export async function setGreetingLang(lang: GreetingLang): Promise<void> {
 
 export function greet(lang: GreetingLang, now = new Date()): string {
   const h = now.getHours();
-  return WORDS[lang][h < 12 ? 0 : h < 18 ? 1 : 2];
+  // Morning 5:00 to 11:59, afternoon to 17:59, evening from 18:00 and through the night.
+  return WORDS[lang][h >= 5 && h < 12 ? 0 : h >= 12 && h < 18 ? 1 : 2];
 }

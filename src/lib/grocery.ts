@@ -114,7 +114,7 @@ export type Combo = { idea: MealIdea; missing: MealNeed[] };
 
 /** Makeable meals first (nothing missing), then the ones missing exactly one thing. */
 export function combos(ideas: MealIdea[], items: PantryItem[], slot?: MealIdea['slot']): { makeable: Combo[]; almost: Combo[] } {
-  const pool = slot ? ideas.filter(i => i.slot === slot || i.slot === 'any') : ideas;
+  const pool = slot && slot !== 'any' ? ideas.filter(i => i.slot === slot || i.slot === 'any') : ideas;
   const scored = pool.map(idea => ({ idea, missing: idea.needs.filter(n => !meets(n, items)) }));
   return {
     makeable: scored.filter(c => c.missing.length === 0),
@@ -127,9 +127,10 @@ export function needLabel(need: MealNeed): string {
   return FOOD_CATEGORIES.find(c => c.key === need.category)?.label ?? 'Something';
 }
 
-/** Breakfast before 10:30, lunch before 15:00, dinner after. */
+/** Breakfast 5:00 to 10:30, lunch to 15:00, dinner to 21:00, then anything quick through the night. */
 export function slotNow(now = new Date()): MealIdea['slot'] {
   const h = now.getHours() + now.getMinutes() / 60;
+  if (h < 5 || h >= 21) return 'any';
   return h < 10.5 ? 'breakfast' : h < 15 ? 'lunch' : 'dinner';
 }
 

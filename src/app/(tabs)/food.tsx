@@ -28,7 +28,7 @@ import { useTheme } from '../../theme/ThemeContext';
 import { NAV_CLEARANCE, space, type as t } from '../../theme/tokens';
 
 const SLOT_LABEL = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', any: 'Any time' } as const;
-const SLOT_NOW = { breakfast: 'This morning', lunch: 'For lunch', dinner: 'Tonight' } as const;
+const SLOT_NOW = { breakfast: 'This morning', lunch: 'For lunch', dinner: 'Tonight', any: 'Right now' } as const;
 
 export default function FoodScreen() {
   const router = useRouter();
