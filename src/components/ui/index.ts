@@ -16,3 +16,5 @@ export { Sheet } from './sheet';
 export { Field } from './field';
 export { Segmented } from './segmented';
 export { DealCard } from './deal-card';
+export { IconAction } from './quick-action';
+export { PaceBar } from './pace-bar';

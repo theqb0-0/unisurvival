@@ -12,16 +12,19 @@ Outlast (formerly UniSurvival): money and life app for South Africa, student edi
 - Never commit `.env`.
 
 ## Design rules
-- Default theme is LIGHT. Dark mode is toggled in Profile. Colors live only in src/theme/colors.ts, so never copy hex values into docs or screens.
+- Default theme is LIGHT. Dark mode (charcoal) is toggled in Me. Colors live only in src/theme/colors.ts, so never copy hex values into docs or screens.
 - Build new screens from `src/components/ui` and `src/theme/tokens.ts`. Category colours come from `useTheme().cats`.
-- Cards use a 1px low-opacity border, no shadows. Radius 12 or 16 (hero 24). 8-pt spacing grid.
-- Lime: `colors.green` on light surfaces, `colors.lime` on charcoal. Lime may fill the main button in dark mode, quick actions and the hero number. Never use red for debts or spending.
-- Each category owns one colour (food orange, transport amber, data violet, personal pink, social teal).
-- Gradients only inside the Hero component.
-- Fonts: Sora 600/700/800 for numbers and headings, Roboto 300/400/500/700 for everything else.
+- Sizing matters: nothing small. Body 16, labels 15, captions 14, list rows about 76pt with 48px round icons, touch targets 48 or more.
+- The key number sits on the page, not in a card (Home, Money, Food). Pace is one bar with an even-pace marker (`PaceBar`).
+- Cards: 1px low-opacity border, no shadows, radius 20 or 24. 8-pt spacing grid, 20pt side margins.
+- Buttons are pills. One charcoal main button per screen (lime in dark mode). Second actions: outline pill with an icon beside it, `IconAction` circles for a few tools, outline pill with `link` arrow to go to another screen.
+- Quick actions: four solid 76px tiles in one row, labels under them.
+- Navigation: the fade tab bar (no bar, no pill) with the raised lime + in the middle. Tab screens add `NAV_CLEARANCE` bottom padding.
+- Earth palette: each category owns one colour (food clay, transport ochre, data teal-blue, personal rose, social green, books copper, emergency blue). Charcoal on every solid. Lime is the brand: `colors.green` on light, `colors.lime` on charcoal. Never red for debts or spending.
+- The notch (long t bar) appears only in the logo and wordmark. Gradients only inside the Hero component and the nav fade.
+- Fonts: Sora 600/700/800 for numbers, headings and button labels, Roboto 300/400/500/700 for everything else.
 - Icons: Lucide in new code.
 - No em dashes in app copy. Voice is aspirational and direct, not remedial.
-- Match the button and card style of the existing screens.
 
 ## Working rules
 - One feature per task. Touch only the files named.

@@ -2,6 +2,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import {
   CalendarDays,
   ChartNoAxesColumn,
+  Gift,
   HandCoins,
   PartyPopper,
   PiggyBank,
@@ -22,14 +23,13 @@ import {
   Bar,
   Button,
   Card,
-  Hero,
   IconButton,
   ListRow,
+  PaceBar,
   Pill,
   QuickAction,
   QuickActionRow,
   IconTile,
-  Runway,
   SectionHeader,
   Sheet,
   Wordmark,
@@ -43,7 +43,7 @@ import { formatRand, formatShortDate } from '../../lib/format';
 import { loadMoney, MoneyData, summarise, UpcomingItem } from '../../lib/money-data';
 import type { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
-import { space, type as t } from '../../theme/tokens';
+import { NAV_CLEARANCE, space, type as t } from '../../theme/tokens';
 
 const TASK_LOOK: Record<string, { Icon: typeof HandCoins; tone: TileTone; verb: string }> = {
   pay: { Icon: HandCoins, tone: 'transport', verb: 'Pay by' },
@@ -128,8 +128,13 @@ export default function HomeScreen() {
         ? 'Payday tomorrow'
         : `Payday in ${cycle.daysToPayday} days`;
   const needsSetup = view.allowance <= 0;
-  const maxCat = view.byCategory[0]?.[1] ?? 1;
-  const topCats = view.byCategory.slice(0, 5);
+  const topCats = view.byCategory.slice(0, 4);
+  const maxCat = topCats[0]?.[1] ?? 1;
+  // Even pace: what you'd have left if you'd spent the same every day.
+  const evenLeft = (view.allowance * cycle.daysToCover) / cycle.days;
+  const aheadBy = Math.round(view.free - evenLeft);
+  const goal = view.upcoming.find(u => u.kind === 'task' && u.type === 'save');
+  const upcoming = view.upcoming.filter(u => u !== goal).slice(0, 3);
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -139,73 +144,49 @@ export default function HomeScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.green} />}
       >
         <View style={styles.top}>
-          <Wordmark height={20} />
+          <Wordmark height={26} />
           <IconButton Icon={CalendarDays} label="Money calendar" onPress={() => router.push('/calendar')} />
         </View>
 
-        <Hero>
-          <View style={styles.heroTop}>
-            <View style={styles.avatar}>
-              <Text style={styles.avatarText}>{name.charAt(0).toUpperCase()}</Text>
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.hello} numberOfLines={1}>
-                {greeting}, {name}
-              </Text>
-              <Text style={styles.heroSub}>{paydayLine}</Text>
-            </View>
-            {needsSetup ? null : <Pill label={PACE_LABEL[view.pace]} tone={view.pace} onHero />}
-          </View>
+        <View style={styles.greetRow}>
+          <Text style={styles.greeting} accessibilityRole="header" numberOfLines={1}>
+            {greeting}, {name}
+          </Text>
+          {needsSetup ? null : <Pill label={PACE_LABEL[view.pace]} tone={view.pace} />}
+        </View>
 
-          {needsSetup ? (
-            <View style={{ marginTop: space.md }}>
-              <Text style={styles.hello}>Add your allowance and payday to see what's safe to spend each day.</Text>
-              <Button
-                label="Set up my month"
-                variant="lime"
-                style={{ marginTop: space.sm }}
-                onPress={() => router.push('/me')}
-              />
-            </View>
-          ) : (
-            <>
-              <Text style={[styles.heroSub, { marginTop: space.md }]}>Safe to spend today</Text>
-              <Amount value={view.safeToday} size="hero" tone="lime" />
-              <Text style={styles.heroSub}>
-                {view.left >= 0
-                  ? `${formatRand(view.left)} left to cover ${cycle.daysToCover} ${cycle.daysToCover === 1 ? 'day' : 'days'}`
-                  : `${formatRand(-view.left)} past your budget this month`}
-                {view.spokenFor > 0 ? `, ${formatRand(view.spokenFor)} already spoken for` : ''}
-              </Text>
-              <View style={{ marginTop: space.sm }}>
-                <Runway
-                  days={cycle.days}
-                  today={cycle.today}
-                  spent={view.runway}
-                  due={view.dueDays}
-                  onPressDay={day =>
-                    router.push({
-                      pathname: '/calendar',
-                      params: {
-                        day: isoDate(new Date(cycle.start.getFullYear(), cycle.start.getMonth(), cycle.start.getDate() + day - 1)),
-                      },
-                    })
-                  }
-                />
-              </View>
-            </>
-          )}
-        </Hero>
+        {needsSetup ? (
+          <Card style={{ marginTop: space.md }}>
+            <Text style={styles.cardTitle}>Set up your month</Text>
+            <Text style={[styles.body, { marginTop: 4 }]}>Add your allowance and payday to see what's safe to spend each day.</Text>
+            <Button label="Set up my month" link style={{ marginTop: space.md }} onPress={() => router.push('/me')} />
+          </Card>
+        ) : (
+          <View style={styles.numberBlock}>
+            <Text style={styles.body}>Safe to spend today</Text>
+            <Amount value={view.safeToday} size="hero" />
+            <PaceBar
+              moneyLeft={view.allowance ? view.free / view.allowance : 0}
+              monthLeft={cycle.daysToCover / cycle.days}
+              aheadBy={aheadBy}
+              note={paydayLine}
+              onPress={() => router.push({ pathname: '/calendar', params: { day: isoDate(new Date()) } })}
+            />
+            {view.left < 0 ? (
+              <Text style={[styles.body, { marginTop: space.xs }]}>{formatRand(-view.left)} past your budget this month</Text>
+            ) : null}
+          </View>
+        )}
 
         {recap ? (
           <Card
-            style={{ marginTop: space.md }}
+            style={{ marginTop: space.lg }}
             background={colors.tint}
             onPress={() => setRecapOpen(true)}
             accessibilityLabel="Open your payday recap"
           >
             <View style={styles.recapRow}>
-              <IconTile Icon={PartyPopper} tone="lime" fill="solid" size={44} />
+              <IconTile Icon={PartyPopper} tone="lime" fill="solid" size={52} />
               <View style={{ flex: 1 }}>
                 <Text style={styles.recapTitle}>Payday recap</Text>
                 <Text style={styles.body}>
@@ -222,7 +203,7 @@ export default function HomeScreen() {
           <QuickActionRow>
             <QuickAction label="Log" Icon={Plus} tone="lime" onPress={() => openLog()} />
             <QuickAction label="Pay back" Icon={HandCoins} tone="transport" onPress={() => router.push('/money')} />
-            <QuickAction label="Plan" Icon={PiggyBank} tone="social" onPress={() => router.push('/tasks')} />
+            <QuickAction label="Save" Icon={PiggyBank} tone="social" onPress={() => router.push('/tasks')} />
             <QuickAction
               label="Data"
               Icon={Smartphone}
@@ -233,21 +214,54 @@ export default function HomeScreen() {
           </QuickActionRow>
         </View>
 
+        <Card style={{ marginTop: space.lg }}>
+          <View style={styles.cardHead}>
+            <Text style={styles.cardTitle} accessibilityRole="header">
+              This month
+            </Text>
+            <Text style={styles.muted}>{formatRand(view.spent)} spent</Text>
+          </View>
+          {topCats.length === 0 ? (
+            <Text style={[styles.body, { marginTop: space.xs }]}>Nothing logged since payday. Tap + to log your first spend.</Text>
+          ) : (
+            topCats.map(([key, value]) => (
+              <View key={key} style={styles.barRow}>
+                <Text style={styles.barLabel} numberOfLines={1}>
+                  {categoryByKey(key).label}
+                </Text>
+                <View style={{ flex: 1 }}>
+                  <Bar value={value} max={maxCat} color={cats[key].solid} height={10} />
+                </View>
+                <Amount value={value} size="sm" style={styles.barAmount} />
+              </View>
+            ))
+          )}
+        </Card>
+
+        {goal ? (
+          <Card style={{ marginTop: space.sm }} onPress={() => router.push('/tasks')} accessibilityLabel={`Saving goal: ${goal.title}`}>
+            <View style={styles.recapRow}>
+              <IconTile Icon={Gift} tone="personal" size={52} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.recapTitle} numberOfLines={1}>
+                  {goal.title}
+                </Text>
+                <Text style={styles.small}>Save by {formatShortDate(isoDate(goal.date))}</Text>
+              </View>
+              {goal.amount ? <Amount value={goal.amount} size="md" /> : null}
+            </View>
+          </Card>
+        ) : null}
+
         <SectionHeader title="Coming up" action={{ label: 'See all', onPress: () => router.push('/money') }} />
-        {view.upcoming.length === 0 ? (
+        {upcoming.length === 0 ? (
           <Card>
-            <Text style={styles.body}>Plan a payment or a saving goal, and it shows up on your runway.</Text>
-            <Button
-              label="Plan something"
-              size="sm"
-              variant="secondary"
-              style={{ marginTop: space.sm }}
-              onPress={() => router.push('/tasks')}
-            />
+            <Text style={styles.body}>Plan a payment or a saving goal, and it comes off what's safe to spend before it's due.</Text>
+            <Button label="Plan something" size="md" variant="secondary" icon={Plus} style={{ marginTop: space.md }} onPress={() => router.push('/tasks')} />
           </Card>
         ) : (
           <Card padding="none">
-            {view.upcoming.slice(0, 3).map((u, i, arr) => {
+            {upcoming.map((u, i, arr) => {
               const look = lookFor(u);
               return (
                 <ListRow
@@ -264,34 +278,6 @@ export default function HomeScreen() {
             })}
           </Card>
         )}
-
-        <SectionHeader title="Since payday" />
-        <Card>
-          {topCats.length === 0 ? (
-            <Text style={styles.body}>Nothing logged since payday. Tap + to log your first spend.</Text>
-          ) : (
-            <>
-              <View style={styles.spentRow}>
-                <Amount value={view.spent} size="lg" />
-                <Text style={styles.muted}>spent of {formatRand(view.allowance)}</Text>
-              </View>
-              {topCats.map(([key, value]) => {
-                const c = categoryByKey(key);
-                return (
-                  <View key={key} style={styles.barRow}>
-                    <Text style={styles.barLabel} numberOfLines={1}>
-                      {c.label}
-                    </Text>
-                    <View style={{ flex: 1 }}>
-                      <Bar value={value} max={maxCat} color={cats[key].solid} />
-                    </View>
-                    <Amount value={value} size="sm" style={styles.barAmount} />
-                  </View>
-                );
-              })}
-            </>
-          )}
-        </Card>
 
         {txns.length > 0 ? (
           <>
@@ -315,6 +301,7 @@ export default function HomeScreen() {
           </>
         ) : null}
       </ScrollView>
+
       <Sheet
         visible={intro}
         onClose={() => {
@@ -422,38 +409,25 @@ function createStyles(colors: ThemeColors) {
   return StyleSheet.create({
     safe: { flex: 1, backgroundColor: colors.canvas },
     center: { alignItems: 'center', justifyContent: 'center' },
-    content: { paddingHorizontal: space.md, paddingBottom: space.xxl },
-    top: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      paddingTop: space.xs,
-      paddingBottom: space.sm,
-    },
-    heroTop: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-    avatar: {
-      width: 40,
-      height: 40,
-      borderRadius: 20,
-      backgroundColor: colors.lime,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    avatarText: { ...t.h3, color: colors.onLime },
-    hello: { ...t.bodyStrong, color: colors.heroText },
-    heroSub: { ...t.label, color: colors.heroMuted },
-    actions: { marginTop: space.md },
+    content: { paddingHorizontal: space.md + 4, paddingBottom: NAV_CLEARANCE },
+    top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: space.xs },
+    greetRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm, marginTop: space.lg },
+    greeting: { ...t.h1, color: colors.textDark, flexShrink: 1 },
+    numberBlock: { marginTop: space.md },
+    actions: { marginTop: space.lg },
+    cardHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: space.xxs },
+    cardTitle: { ...t.h2, color: colors.textDark },
     body: { ...t.body, color: colors.textMedium },
-    muted: { ...t.label, color: colors.textMedium },
-    spentRow: { flexDirection: 'row', alignItems: 'baseline', gap: space.xs, marginBottom: space.xs },
-    barRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: 6 },
-    barLabel: { ...t.label, color: colors.textDark, width: 76 },
-    barAmount: { width: 56, textAlign: 'right' },
-    recapRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-    recapTitle: { ...t.bodyStrong, color: colors.textDark },
+    small: { ...t.caption, color: colors.textMedium, marginTop: 2 },
+    muted: { ...t.label, fontFamily: t.body.fontFamily, color: colors.textMedium },
+    barRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: 8 },
+    barLabel: { ...t.body, color: colors.textDark, width: 96 },
+    barAmount: { width: 60, textAlign: 'right' },
+    recapRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+    recapTitle: { ...t.h3, color: colors.textDark },
     introRow: { flexDirection: 'row', gap: space.sm, alignItems: 'flex-start', marginBottom: space.md },
     recapStats: { flexDirection: 'row', gap: space.sm, marginTop: space.sm },
-    stat: { flex: 1, backgroundColor: colors.card, borderRadius: 12, borderWidth: 1, borderColor: colors.border, padding: space.sm },
-    statNum: { ...t.h3, fontSize: 17, color: colors.textDark },
+    stat: { flex: 1, backgroundColor: colors.card, borderRadius: 14, borderWidth: 1, borderColor: colors.border, padding: space.sm },
+    statNum: { ...t.h2, color: colors.textDark },
   });
 }

@@ -14,7 +14,7 @@ import { PRIVACY_URL } from '../../lib/links';
 import { supabase } from '../../lib/supabase';
 import type { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
-import { space, type as t } from '../../theme/tokens';
+import { NAV_CLEARANCE, space, type as t } from '../../theme/tokens';
 
 type Profile = { name: string | null; allowance: number | null; payday: number | null };
 
@@ -380,7 +380,7 @@ function createStyles(colors: ThemeColors) {
   return StyleSheet.create({
     safe: { flex: 1, backgroundColor: colors.canvas },
     center: { alignItems: 'center', justifyContent: 'center' },
-    content: { paddingHorizontal: space.md, paddingBottom: space.xxl },
+    content: { paddingHorizontal: space.md + 4, paddingBottom: NAV_CLEARANCE },
     headerWrap: { marginHorizontal: -space.md },
     profileRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
     avatar: { width: 52, height: 52, borderRadius: 26, backgroundColor: colors.lime, alignItems: 'center', justifyContent: 'center' },

@@ -22,7 +22,6 @@ import {
   Chip,
   Field,
   Header,
-  Hero,
   IconButton,
   ListRow,
   Segmented,
@@ -37,7 +36,7 @@ import { Debt, loadMoney, MoneyData, summarise, UpcomingItem } from '../../lib/m
 import { supabase } from '../../lib/supabase';
 import type { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
-import { space, type as t } from '../../theme/tokens';
+import { NAV_CLEARANCE, space, type as t } from '../../theme/tokens';
 
 type View_ = 'upcoming' | 'debts' | 'orders';
 
@@ -157,16 +156,15 @@ export default function MoneyScreen() {
           />
         </View>
 
-        <Hero glow={false}>
+        <View style={styles.numberBlock}>
           <Text style={styles.heroSub}>Spoken for before payday</Text>
           <View style={styles.inline}>
-            <Amount value={view.spokenFor} size="xl" tone="onHero" />
+            <Amount value={view.spokenFor} size="xl" />
             <Text style={styles.heroSub}>of {formatRand(Math.max(view.left, 0))} left</Text>
           </View>
           <View style={{ marginTop: space.sm }}>
             <Bar
-              onHero
-              height={10}
+              height={12}
               max={Math.max(view.left, view.spokenFor, 1)}
               segments={[
                 { value: view.owe, color: cats.transport.solid },
@@ -183,11 +181,11 @@ export default function MoneyScreen() {
           </View>
           <View style={styles.freeRow}>
             <Text style={styles.heroText}>Free to use after that</Text>
-            <Amount value={view.free} size="md" tone="lime" />
+            <Amount value={view.free} size="lg" tone="positive" />
           </View>
-        </Hero>
+        </View>
 
-        <View style={{ marginTop: space.md }}>
+        <View style={{ marginTop: space.lg }}>
           <Segmented
             accessibilityLabel="Money views"
             value={tab}
@@ -599,15 +597,16 @@ function createStyles(colors: ThemeColors) {
   return StyleSheet.create({
     safe: { flex: 1, backgroundColor: colors.canvas },
     center: { alignItems: 'center', justifyContent: 'center' },
-    content: { paddingHorizontal: space.md, paddingBottom: space.xxl },
+    content: { paddingHorizontal: space.md + 4, paddingBottom: NAV_CLEARANCE },
     headerWrap: { marginHorizontal: -space.md },
-    heroSub: { ...t.label, color: colors.heroMuted },
-    heroText: { ...t.bodyStrong, color: colors.heroText },
+    numberBlock: { marginTop: space.xs },
+    heroSub: { ...t.body, color: colors.textMedium },
+    heroText: { ...t.bodyStrong, color: colors.textDark },
     inline: { flexDirection: 'row', alignItems: 'baseline', gap: space.xs, marginTop: 2 },
     legend: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.sm },
     legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-    legendDot: { width: 8, height: 8, borderRadius: 4 },
-    legendText: { ...t.caption, color: colors.heroMuted },
+    legendDot: { width: 10, height: 10, borderRadius: 5 },
+    legendText: { ...t.caption, color: colors.textMedium },
     freeRow: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -615,7 +614,7 @@ function createStyles(colors: ThemeColors) {
       marginTop: space.md,
       paddingTop: space.sm,
       borderTopWidth: 1,
-      borderTopColor: colors.heroTrack,
+      borderTopColor: colors.hairline,
     },
     section: { marginTop: space.md },
     actionsRow: { flexDirection: 'row', gap: space.xs, marginTop: space.sm, flexWrap: 'wrap' },

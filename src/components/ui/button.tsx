@@ -1,3 +1,4 @@
+import { ArrowRight } from 'lucide-react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import { useMemo } from 'react';
 import { ActivityIndicator, Pressable, StyleProp, StyleSheet, Text, ViewStyle } from 'react-native';
@@ -12,12 +13,16 @@ type Props = {
   label: string;
   onPress: () => void;
   /**
-   * primary: the one main action (charcoal in light, lime in dark).
-   * secondary: outlined. ghost: text only. lime: on the charcoal hero or splash. onDark: text only, on charcoal.
+   * primary: the one main action per screen. Charcoal pill in light, lime pill in dark.
+   * secondary: outline pill, usually with an icon. Sits beside the main button.
+   * ghost: text only. lime: on charcoal surfaces. onDark: text only, on charcoal.
    */
   variant?: Variant;
   size?: Size;
+  /** Icon before the label. */
   icon?: LucideIcon;
+  /** Arrow after the label: use for buttons that go to another screen. */
+  link?: boolean;
   /** Stretch to the container width. */
   block?: boolean;
   disabled?: boolean;
@@ -26,15 +31,17 @@ type Props = {
   style?: StyleProp<ViewStyle>;
 };
 
-const HEIGHT: Record<Size, number> = { lg: 52, md: 44, sm: 36 };
-const TEXT: Record<Size, number> = { lg: 16, md: 15, sm: 14 };
+const HEIGHT: Record<Size, number> = { lg: 58, md: 50, sm: 42 };
+const TEXT: Record<Size, number> = { lg: 17, md: 16, sm: 15 };
 
+/** Pill buttons. Pressing sinks the button a touch. */
 export function Button({
   label,
   onPress,
   variant = 'primary',
   size = 'lg',
   icon: Icon,
+  link,
   block,
   disabled,
   loading,
@@ -51,20 +58,22 @@ export function Button({
     lime: colors.onLime,
     onDark: colors.heroText,
   }[variant];
+  const iconSize = TEXT[size] + 4;
 
   return (
     <Pressable
       onPress={onPress}
       disabled={inactive}
       hitSlop={size === 'sm' ? 4 : 0}
-      accessibilityRole="button"
+      accessibilityRole={link ? 'link' : 'button'}
       accessibilityLabel={label}
       accessibilityHint={accessibilityHint}
       accessibilityState={{ disabled: !!inactive, busy: !!loading }}
       style={({ pressed }) => [
         styles.base,
-        { minHeight: HEIGHT[size], paddingHorizontal: size === 'sm' ? 14 : 20 },
+        { minHeight: HEIGHT[size], paddingHorizontal: size === 'sm' ? 18 : 24 },
         styles[variant],
+        link && styles.link,
         block && styles.block,
         inactive && styles.disabled,
         pressed && !inactive && styles.pressed,
@@ -75,10 +84,11 @@ export function Button({
         <ActivityIndicator color={ink} />
       ) : (
         <>
-          {Icon ? <Icon size={TEXT[size] + 4} color={ink} strokeWidth={2.2} /> : null}
+          {Icon ? <Icon size={iconSize} color={ink} strokeWidth={2.2} /> : null}
           <Text style={[styles.label, { fontSize: TEXT[size], color: ink }]} numberOfLines={1}>
             {label}
           </Text>
+          {link ? <ArrowRight size={iconSize} color={ink} strokeWidth={2.2} /> : null}
         </>
       )}
     </Pressable>
@@ -88,21 +98,22 @@ export function Button({
 function createStyles(colors: ThemeColors) {
   return StyleSheet.create({
     base: {
-      borderRadius: radius.md + 2,
+      borderRadius: radius.pill,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
-      gap: 8,
+      gap: 10,
       alignSelf: 'flex-start',
     },
     block: { alignSelf: 'stretch' },
+    link: { justifyContent: 'space-between' },
     primary: { backgroundColor: colors.primary },
-    secondary: { backgroundColor: 'transparent', borderWidth: 1, borderColor: colors.border },
+    secondary: { backgroundColor: 'transparent', borderWidth: 1.5, borderColor: colors.textDark },
     ghost: { backgroundColor: 'transparent' },
     lime: { backgroundColor: colors.lime },
     onDark: { backgroundColor: 'transparent' },
     disabled: { opacity: 0.4 },
-    pressed: { opacity: 0.85, transform: [{ scale: 0.98 }] },
-    label: { fontFamily: fonts.medium },
+    pressed: { opacity: 0.9, transform: [{ translateY: 2 }] },
+    label: { fontFamily: fonts.heading },
   });
 }

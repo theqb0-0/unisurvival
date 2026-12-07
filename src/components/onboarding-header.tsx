@@ -1,9 +1,10 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
+import { ChevronLeft } from 'lucide-react-native';
 import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { ThemeColors } from '../theme/colors';
 import { useTheme } from '../theme/ThemeContext';
+import { fonts, HIT, type as t } from '../theme/tokens';
 
 type Props = {
   title: string;
@@ -31,10 +32,10 @@ export function OnboardingHeader({ title, sub, step, showBack = true, onBack }: 
             accessibilityRole="button"
             accessibilityLabel="Go back"
           >
-            <Ionicons name="chevron-back" size={22} color={colors.textDark} />
+            <ChevronLeft size={26} color={colors.textDark} strokeWidth={2.2} />
           </Pressable>
         ) : (
-          <View style={styles.back} />
+          <View style={styles.spacer} />
         )}
         {step && (
           <View
@@ -47,7 +48,7 @@ export function OnboardingHeader({ title, sub, step, showBack = true, onBack }: 
             ))}
           </View>
         )}
-        <View style={styles.back} />
+        <View style={styles.spacer} />
       </View>
       <Text style={styles.title} accessibilityRole="header">{title}</Text>
       {sub ? <Text style={styles.sub}>{sub}</Text> : null}
@@ -57,36 +58,23 @@ export function OnboardingHeader({ title, sub, step, showBack = true, onBack }: 
 
 function createStyles(colors: ThemeColors) {
   return StyleSheet.create({
-    wrap: { paddingHorizontal: 24, paddingTop: 8 },
-    topRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      marginBottom: 24,
-    },
+    wrap: { paddingHorizontal: 20, paddingTop: 8 },
+    topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 28 },
     back: {
-      width: 44,
-      height: 44,
-      marginLeft: -10,
+      width: HIT,
+      height: HIT,
+      borderRadius: HIT / 2,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.card,
       alignItems: 'center',
       justifyContent: 'center',
     },
-    steps: { flexDirection: 'row', gap: 6, flex: 1, maxWidth: 160 },
-    seg: { flex: 1, height: 4, borderRadius: 2, backgroundColor: colors.hairline },
+    spacer: { width: HIT, height: HIT },
+    steps: { flexDirection: 'row', gap: 6, flex: 1, maxWidth: 168, marginHorizontal: 16 },
+    seg: { flex: 1, height: 6, borderRadius: 3, backgroundColor: colors.hairline },
     segOn: { backgroundColor: colors.green },
-    title: {
-      fontSize: 30,
-      fontFamily: 'Roboto_700Bold',
-      color: colors.textDark,
-      letterSpacing: -0.5,
-      marginBottom: 8,
-    },
-    sub: {
-      fontSize: 15,
-      fontFamily: 'Roboto_400Regular',
-      color: colors.textMedium,
-      lineHeight: 22,
-      marginBottom: 8,
-    },
+    title: { ...t.title, fontFamily: fonts.heading, color: colors.textDark, marginBottom: 8 },
+    sub: { ...t.body, color: colors.textMedium, marginBottom: 8 },
   });
 }

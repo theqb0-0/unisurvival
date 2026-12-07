@@ -91,25 +91,24 @@ function createStyles(colors: ThemeColors) {
     },
     box: {
       flex: 1,
-      height: 56,
-      borderRadius: 12,
+      height: 64,
+      borderRadius: 16,
       backgroundColor: colors.card,
       borderWidth: 1.5,
-      borderColor: colors.inputLine,
+      borderColor: colors.border,
       alignItems: 'center',
       justifyContent: 'center',
     },
     boxFilled: {
-      borderColor: colors.green,
-      backgroundColor: colors.tint,
+      borderColor: colors.textDark,
     },
     boxActive: {
-      borderColor: colors.green,
+      borderColor: colors.textDark,
       borderWidth: 2,
     },
     digit: {
-      fontSize: 22,
-      fontFamily: 'Roboto_700Bold',
+      fontSize: 26,
+      fontFamily: 'Sora_700Bold',
       color: colors.textDark,
     },
   });

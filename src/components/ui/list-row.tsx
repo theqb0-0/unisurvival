@@ -46,7 +46,7 @@ export function ListRow({
 
   const body = (
     <View style={[styles.row, divider && styles.divider]}>
-      {Icon ? <IconTile Icon={Icon} tone={tone} size={44} /> : null}
+      {Icon ? <IconTile Icon={Icon} tone={tone} size={48} round /> : null}
       <View style={styles.text}>
         <Text style={styles.title} numberOfLines={1}>
           {title}
@@ -83,10 +83,10 @@ function createStyles(colors: ThemeColors) {
     row: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: space.sm,
+      gap: 14,
       paddingHorizontal: space.md,
-      paddingVertical: space.sm,
-      minHeight: 64,
+      paddingVertical: 14,
+      minHeight: 76,
     },
     divider: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.hairline },
     text: { flex: 1, minWidth: 0 },

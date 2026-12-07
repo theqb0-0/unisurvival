@@ -11,7 +11,6 @@ import {
   Card,
   DealCard,
   Header,
-  Hero,
   IconTile,
   ListRow,
   Pill,
@@ -26,7 +25,7 @@ import { Combo, combos, foodRunway, itemDaysLeft, needLabel, slotNow } from '../
 import { supabase } from '../../lib/supabase';
 import type { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
-import { space, type as t } from '../../theme/tokens';
+import { NAV_CLEARANCE, space, type as t } from '../../theme/tokens';
 
 const SLOT_LABEL = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', any: 'Any time' } as const;
 const SLOT_NOW = { breakfast: 'This morning', lunch: 'For lunch', dinner: 'Tonight' } as const;
@@ -146,7 +145,7 @@ export default function FoodScreen() {
           </Card>
         ) : null}
 
-        <Hero>
+        <View style={styles.numberBlock}>
           <Text style={styles.heroSub}>Your food covers about</Text>
           {runway.days === null ? (
             <>
@@ -171,7 +170,7 @@ export default function FoodScreen() {
             onChange={v => setMeals(Number(v))}
             options={['2', '3', '4'].map(v => ({ value: v, label: v }))}
           />
-        </Hero>
+        </View>
 
         {view.low.length > 0 ? (
           <Card style={{ marginTop: space.md }} background={colors.tint}>
@@ -325,10 +324,11 @@ function createStyles(colors: ThemeColors) {
   return StyleSheet.create({
     safe: { flex: 1, backgroundColor: colors.canvas },
     center: { alignItems: 'center', justifyContent: 'center' },
-    content: { paddingHorizontal: space.md, paddingBottom: space.xxl },
+    content: { paddingHorizontal: space.md + 4, paddingBottom: NAV_CLEARANCE },
     headerWrap: { marginHorizontal: -space.md },
-    heroSub: { ...t.label, color: colors.heroMuted },
-    heroBig: { ...t.hero, color: colors.lime },
+    numberBlock: { marginTop: space.xs },
+    heroSub: { ...t.body, color: colors.textMedium },
+    heroBig: { ...t.hero, fontSize: 64, lineHeight: 72, letterSpacing: -2, color: colors.textDark },
     body: { ...t.body, color: colors.textMedium },
     bodyStrong: { ...t.bodyStrong, color: colors.textDark },
     bannerRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },

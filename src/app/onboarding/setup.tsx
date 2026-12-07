@@ -174,7 +174,7 @@ export default function SetupScreen() {
         ) : null}
 
         <Text style={styles.hint}>
-          You can update these any time in your Profile.
+          You can change these any time in Me.
         </Text>
 
         <PrimaryButton
@@ -211,55 +211,57 @@ function createStyles(colors: ThemeColors) {
       fontSize: 13, fontFamily: 'Roboto_400Regular',
       color: colors.onAccentMuted,
     },
-    body: {
-      flex: 1, paddingHorizontal: 24,
-      paddingTop: 8, gap: 6,
-    },
+    body: { flex: 1, paddingHorizontal: 20, paddingTop: 8 },
     label: {
-      fontSize: 13, fontFamily: 'Roboto_400Regular',
-      color: colors.textMedium, marginBottom: 4, marginTop: 16,
+      fontSize: 15, fontFamily: 'Roboto_500Medium',
+      color: colors.textDark, marginBottom: 8, marginTop: 20,
     },
     presetRow: { flexDirection: 'row', gap: 8, marginTop: 4 },
     preset: {
-      flex: 1, minHeight: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center',
+      flex: 1, minHeight: 52, borderRadius: 999, alignItems: 'center', justifyContent: 'center',
       borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card,
     },
-    presetOn: { backgroundColor: colors.softGreen, borderColor: colors.green },
-    presetText: { fontSize: 15, fontFamily: 'Roboto_500Medium', color: colors.textMedium },
-    presetTextOn: { color: colors.textDark },
-    orDay: { fontSize: 13, fontFamily: 'Roboto_400Regular', color: colors.muted, marginTop: 12 },
+    presetOn: { backgroundColor: colors.textDark, borderColor: colors.textDark },
+    presetText: { fontSize: 16, fontFamily: 'Roboto_500Medium', color: colors.textDark },
+    presetTextOn: { color: colors.canvas },
+    orDay: { fontSize: 15, fontFamily: 'Roboto_400Regular', color: colors.muted, marginTop: 12 },
     inputRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      borderBottomWidth: 1.5,
-      borderBottomColor: colors.inputLine,
-      paddingVertical: 12,
       gap: 8,
+      minHeight: 58,
+      paddingHorizontal: 18,
+      borderRadius: 16,
+      borderWidth: 1.5,
+      borderColor: colors.border,
+      backgroundColor: colors.card,
     },
     inputRowFocused: {
-      borderBottomColor: colors.green,
+      borderColor: colors.textDark,
     },
     prefix: {
-      fontSize: 16, fontFamily: 'Roboto_500Medium', color: colors.greenText,
+      fontSize: 20, fontFamily: 'Sora_700Bold', color: colors.textDark,
     },
     suffix: {
-      fontSize: 15, fontFamily: 'Roboto_400Regular', color: colors.grey,
+      fontSize: 16, fontFamily: 'Roboto_400Regular', color: colors.grey,
     },
     input: {
-      fontSize: 16,
+      flex: 1,
+      minWidth: 0,
+      fontSize: 17,
       fontFamily: 'Roboto_400Regular',
       color: colors.textDark,
       padding: 0,
     },
     inlineError: {
       marginTop: 12,
-      fontSize: 13,
+      fontSize: 15,
       fontFamily: 'Roboto_400Regular',
       color: colors.grey,
       lineHeight: 18,
     },
     hint: {
-      fontSize: 13, fontFamily: 'Roboto_400Regular',
+      fontSize: 15, fontFamily: 'Roboto_400Regular',
       color: colors.muted, marginTop: 12,
     },
     ctaBtn: {

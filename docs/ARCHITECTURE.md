@@ -147,10 +147,12 @@ New: Splash -> Problem -> Signup (name + email, OTP) -> Verify -> Setup only if 
 
 - Receipt scan live behind the Log sheet and Food (photo to Gemini through parse-receipt); problem screen rebuilt without the unsourced stat
 
+- Signature style: Earth palette, bigger type, pill buttons, `PaceBar`, `IconAction`, 76px quick actions, fade tab bar with raised lime +, numbers on the page (Home, Money, Food), onboarding forms restyled
+
 ## Open
 - **Supabase:** run `20261207_debit_orders.sql`, `20261207_grocery_v1.sql` and `20261207_deals.sql`; deploy `delete-account`
 - **Links:** publish the privacy policy and fill `src/lib/links.ts` (privacy URL, deletion page, support email)
-- **Old-style screens:** onboarding signup, signin, verify and setup still use the older look
+- **Style sweep:** Plans, calendar, Shop mode and pantry use the kit but were not resized for the new scale; check them on a phone
 - **Food phase 2:** swap modelled burn for measured rate once pantry_usage has 4+ days
 - **Log sheet on Android:** check the keyboard does not cover the Log button inside the sheet
 - **Auth:** OTP email end-to-end verification on device (see `docs/auth-resume.md`; UX ready, confirm on device)

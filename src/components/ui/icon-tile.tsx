@@ -11,7 +11,7 @@ type Props = {
   tone?: TileTone;
   /** solid: strong colour (quick actions, selected). soft: tinted (list rows). */
   fill?: 'solid' | 'soft';
-  size?: 36 | 44 | 52;
+  size?: number;
   /** Round instead of a rounded square. */
   round?: boolean;
 };
@@ -45,7 +45,7 @@ export function IconTile({ Icon, tone = 'neutral', fill = 'soft', size = 44, rou
         justifyContent: 'center',
       }}
     >
-      <Icon size={Math.round(size * 0.45)} color={ink} strokeWidth={2.1} />
+      <Icon size={size >= 64 ? 30 : Math.round(size * 0.46)} color={ink} strokeWidth={2.2} />
     </View>
   );
 }

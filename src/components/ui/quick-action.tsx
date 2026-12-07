@@ -3,7 +3,7 @@ import { ReactNode, useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
-import { type as t } from '../../theme/tokens';
+import { fonts, type as t } from '../../theme/tokens';
 import { IconTile, TileTone } from './icon-tile';
 
 type Props = {
@@ -14,7 +14,7 @@ type Props = {
   accessibilityHint?: string;
 };
 
-/** Big coloured tile with a label under it. Use in a row of four on Home. */
+/** Big solid colour tile with a label under it. Four in a row on Home. */
 export function QuickAction({ label, Icon, tone = 'lime', onPress, accessibilityHint }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
@@ -26,7 +26,7 @@ export function QuickAction({ label, Icon, tone = 'lime', onPress, accessibility
       accessibilityHint={accessibilityHint}
       style={({ pressed }) => [styles.wrap, pressed && styles.pressed]}
     >
-      <IconTile Icon={Icon} tone={tone} fill="solid" size={52} />
+      <IconTile Icon={Icon} tone={tone} fill="solid" size={76} />
       <Text style={styles.label} numberOfLines={1}>
         {label}
       </Text>
@@ -39,10 +39,45 @@ export function QuickActionRow({ children }: { children: ReactNode }) {
   return <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>{children}</View>;
 }
 
+/**
+ * Icon-led button: an outlined circle with the label under it.
+ * Use where a screen offers a few tools at once (Edit, Share, Month).
+ */
+export function IconAction({ label, Icon, onPress }: { label: string; Icon: LucideIcon; onPress: () => void }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={({ pressed }) => [styles.wrap, pressed && styles.pressed]}
+    >
+      <View style={styles.circle}>
+        <Icon size={24} color={colors.textDark} strokeWidth={2} />
+      </View>
+      <Text style={styles.small} numberOfLines={1}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
 function createStyles(colors: ThemeColors) {
   return StyleSheet.create({
-    wrap: { flex: 1, alignItems: 'center', gap: 6, paddingVertical: 4 },
-    pressed: { opacity: 0.8, transform: [{ scale: 0.96 }] },
+    wrap: { flex: 1, alignItems: 'center', gap: 8, paddingVertical: 2 },
+    pressed: { opacity: 0.9, transform: [{ translateY: 2 }] },
     label: { ...t.label, color: colors.textDark },
+    small: { fontFamily: fonts.medium, fontSize: 14, lineHeight: 20, color: colors.textDark },
+    circle: {
+      width: 56,
+      height: 56,
+      borderRadius: 28,
+      borderWidth: 1.5,
+      borderColor: colors.border,
+      backgroundColor: colors.card,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
   });
 }

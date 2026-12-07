@@ -5,14 +5,15 @@ import type { ComponentRef, Ref } from 'react';
 import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useLogSheet } from '../../components/log-sheet';
 import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
 import { fonts } from '../../theme/tokens';
 
 /**
- * Five slots: Home, Money, the + that opens the Log sheet, Food, Me.
- * The + is not a screen. It opens the one Log sheet from anywhere.
+ * Fade navigation, Spotify style: no bar and no pill. The screen melts into the tabs.
+ * Home, Money, the raised lime + (opens the Log sheet), Food, Me.
  */
 export default function TabLayout() {
   const insets = useSafeAreaInsets();
@@ -22,15 +23,7 @@ export default function TabLayout() {
 
   const icon = (Icon: LucideIcon) =>
     function TabIcon({ focused }: { focused: boolean }) {
-      return (
-        <View style={[styles.pill, focused && styles.pillActive]}>
-          <Icon
-            size={22}
-            strokeWidth={focused ? 2.4 : 1.8}
-            color={focused ? colors.navActive : colors.navInactive}
-          />
-        </View>
-      );
+      return <Icon size={27} strokeWidth={focused ? 2.4 : 1.9} color={focused ? colors.navActive : colors.navInactive} />;
     };
 
   const label = (text: string) =>
@@ -42,7 +35,7 @@ export default function TabLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarIconStyle: { width: 64, height: 32 },
+        tabBarIconStyle: { width: 40, height: 30 },
         tabBarButton: props => {
           const { ref, ...rest } = props;
           return (
@@ -54,13 +47,26 @@ export default function TabLayout() {
             />
           );
         },
+        tabBarBackground: () => (
+          <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" pointerEvents="none">
+            <Defs>
+              <LinearGradient id="navFade" x1="0" y1="0" x2="0" y2="1">
+                <Stop offset="0" stopColor={colors.canvas} stopOpacity={0} />
+                <Stop offset="0.38" stopColor={colors.canvas} stopOpacity={0.94} />
+                <Stop offset="1" stopColor={colors.canvas} stopOpacity={1} />
+              </LinearGradient>
+            </Defs>
+            <Rect width="100%" height="100%" fill="url(#navFade)" />
+          </Svg>
+        ),
         tabBarStyle: {
-          backgroundColor: colors.card,
-          borderTopWidth: 1,
-          borderTopColor: colors.border,
-          height: 68 + insets.bottom,
-          paddingBottom: insets.bottom + 6,
-          paddingTop: 8,
+          position: 'absolute',
+          backgroundColor: 'transparent',
+          borderTopWidth: 0,
+          elevation: 0,
+          height: 104 + insets.bottom,
+          paddingBottom: insets.bottom + 12,
+          paddingTop: 34,
         },
       }}
     >
@@ -78,7 +84,7 @@ export default function TabLayout() {
                 accessibilityLabel="Log spending"
                 style={({ pressed }) => [styles.centre, pressed && styles.centrePressed]}
               >
-                <Plus size={28} strokeWidth={2.6} color={colors.onLime} />
+                <Plus size={30} strokeWidth={2.6} color={colors.onLime} />
               </Pressable>
             </View>
           ),
@@ -92,28 +98,23 @@ export default function TabLayout() {
 
 function createStyles(colors: ThemeColors) {
   return StyleSheet.create({
-    pill: {
-      alignItems: 'center',
-      justifyContent: 'center',
-      paddingVertical: 4,
-      paddingHorizontal: 18,
-      borderRadius: 16,
-    },
-    pillActive: { backgroundColor: colors.navPill },
-    label: { fontSize: 12, marginTop: 2, fontFamily: fonts.body, color: colors.navInactive },
+    label: { fontSize: 12, marginTop: 4, fontFamily: fonts.medium, color: colors.navInactive },
     labelActive: { fontFamily: fonts.bold, color: colors.navActive },
-    centreSlot: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+    centreSlot: { flex: 1, alignItems: 'center', justifyContent: 'flex-start' },
     centre: {
-      width: 56,
-      height: 56,
-      borderRadius: 28,
-      marginTop: -18,
+      width: 64,
+      height: 64,
+      borderRadius: 22,
+      marginTop: -6,
       backgroundColor: colors.lime,
       alignItems: 'center',
       justifyContent: 'center',
-      borderWidth: 4,
-      borderColor: colors.card,
+      shadowColor: colors.lime,
+      shadowOpacity: 0.45,
+      shadowRadius: 14,
+      shadowOffset: { width: 0, height: 8 },
+      elevation: 8,
     },
-    centrePressed: { transform: [{ scale: 0.94 }], opacity: 0.9 },
+    centrePressed: { transform: [{ translateY: 2 }, { scale: 0.97 }], opacity: 0.92 },
   });
 }
