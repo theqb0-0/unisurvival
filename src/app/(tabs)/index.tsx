@@ -1,284 +1,372 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { CalendarDays, HandCoins, PiggyBank, Plus, Smartphone, Target } from 'lucide-react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useLogSheet } from '../../components/log-sheet';
 import { Snackbar } from '../../components/snackbar';
+import {
+  Amount,
+  Bar,
+  Button,
+  Card,
+  Hero,
+  IconButton,
+  ListRow,
+  Pill,
+  QuickAction,
+  QuickActionRow,
+  Runway,
+  SectionHeader,
+  Wordmark,
+} from '../../components/ui';
+import type { TileTone } from '../../components/ui';
+import { categoryByKey, categoryFor } from '../../lib/categories';
+import { dayInCycle, isoDate, pace, PACE_LABEL, payCycle } from '../../lib/cycle';
 import { DEV_MOCK } from '../../lib/dev';
 import { formatRand, formatShortDate } from '../../lib/format';
 import { supabase } from '../../lib/supabase';
-import { ThemeColors } from '../../theme/colors';
+import type { CategoryKey, ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
+import { space, type as t } from '../../theme/tokens';
 
-const categories = [
-  { label: 'Food', icon: 'basket-outline' },
-  { label: 'Transport', icon: 'bus-outline' },
-  { label: 'Data', icon: 'wifi-outline' },
-  { label: 'Personal', icon: 'shirt-outline' },
-];
+type Profile = { name: string | null; allowance: number | null; payday: number | null };
+type Txn = { id: string; category: string; amount: number; note: string | null; date: string };
+type MoneyTask = { id: string; title: string; amount: number | null; due_date: string; type: string };
 
-type MoneyTask = {
-  id: string;
-  title: string;
-  amount: number | null;
-  due_date: string;
-  type: string;
-  status: string;
+const TASK_LOOK: Record<string, { Icon: typeof HandCoins; tone: TileTone; verb: string }> = {
+  pay: { Icon: HandCoins, tone: 'transport', verb: 'Pay by' },
+  save: { Icon: PiggyBank, tone: 'social', verb: 'Save by' },
+  plan: { Icon: Target, tone: 'data', verb: 'Plan for' },
 };
+
+/** Sipho's month, for UI work with EXPO_PUBLIC_DEV_MOCK=1 only. */
+function mockData(): { profile: Profile; txns: Txn[]; tasks: MoneyTask[] } {
+  const cycle = payCycle(1);
+  const pattern: [string, number, string][] = [
+    ['Food', 86, 'Checkers'], ['Transport', 18, 'Taxi'], ['Data', 29, '1GB bundle'], ['Food', 42, 'Bread and eggs'],
+    ['Social', 60, 'Braai'], ['Transport', 18, 'Taxi'], ['Personal', 45, 'Toiletries'], ['Food', 35, 'Kota'],
+  ];
+  const txns: Txn[] = [];
+  for (let d = 1; d <= cycle.today; d++) {
+    if (d % 3 === 0) continue;
+    const [category, amount, note] = pattern[d % pattern.length];
+    const date = new Date(cycle.start.getFullYear(), cycle.start.getMonth(), cycle.start.getDate() + d - 1, 12);
+    txns.push({ id: String(d), category, amount, note, date: date.toISOString() });
+  }
+  const inDays = (n: number) => isoDate(new Date(Date.now() + n * 86400000));
+  return {
+    profile: { name: 'Sipho', allowance: 1500, payday: 1 },
+    txns: txns.reverse(),
+    tasks: [
+      { id: 't1', title: 'Pay Nandi back', amount: 150, due_date: inDays(3), type: 'pay' },
+      { id: 't2', title: "Zintle's birthday", amount: 120, due_date: inDays(6), type: 'save' },
+    ],
+  };
+}
 
 export default function HomeScreen() {
   const router = useRouter();
-  const { colors } = useTheme();
+  const { colors, cats } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const [profile, setProfile] = useState<any>(null);
-  const [transactions, setTransactions] = useState<any[]>([]);
+  const { openLog, version } = useLogSheet();
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [txns, setTxns] = useState<Txn[]>([]);
   const [tasks, setTasks] = useState<MoneyTask[]>([]);
-  const [spent, setSpent] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
-  const loadData = async () => {
-    setLoading(true);
-
+  const load = useCallback(async () => {
     const { data: { user } } = await supabase.auth.getUser();
-
     if (!user) {
       if (!DEV_MOCK) {
-        setLoading(false);
         router.replace('/onboarding/splash');
         return;
       }
-      setProfile({ name: 'Sipho', allowance: 1500, payday: 1 });
-      setTransactions([
-        { id: '1', category: 'Food', note: 'Checkers', amount: 86, type: 'expense', date: new Date().toISOString() },
-        { id: '2', category: 'Transport', note: 'Taxi fare', amount: 18, type: 'expense', date: new Date().toISOString() },
-      ]);
-      setTasks([
-        { id: '1', title: "Zintle's birthday", amount: 600, due_date: new Date().toISOString().slice(0, 10), type: 'save', status: 'open' },
-        { id: '2', title: 'Pay Nandi', amount: 150, due_date: new Date().toISOString().slice(0, 10), type: 'pay', status: 'open' },
-      ]);
-      setSpent(104);
-      setLoading(false);
+      const m = mockData();
+      setProfile(m.profile);
+      setTxns(m.txns);
+      setTasks(m.tasks);
       return;
     }
 
-    const { data: profileData, error: profileError } = await supabase
+    const { data: p, error: pErr } = await supabase
       .from('profiles')
-      .select('*')
+      .select('name, allowance, payday')
       .eq('id', user.id)
       .single();
+    if (pErr) {
+      setToast(`Couldn't load your profile. ${pErr.message}`);
+      return;
+    }
+    setProfile(p as Profile);
 
-    if (profileError) setToast("Couldn't load your profile. Pull down or reopen to retry.");
-    setProfile(profileData);
-
-    const now = new Date();
-    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
-    const today = now.toISOString().slice(0, 10);
-
-    const [{ data: txns, error: txnError }, { data: taskRows, error: taskError }] = await Promise.all([
+    const cycle = payCycle((p as Profile).payday);
+    const [txRes, taskRes] = await Promise.all([
       supabase
         .from('transactions')
-        .select('*')
+        .select('id, category, amount, note, date')
         .eq('user_id', user.id)
         .eq('type', 'expense')
-        .gte('date', startOfMonth)
+        .gte('date', cycle.start.toISOString())
         .order('date', { ascending: false }),
       supabase
         .from('money_tasks')
-        .select('*')
+        .select('id, title, amount, due_date, type')
         .eq('user_id', user.id)
         .eq('status', 'open')
-        .gte('due_date', today)
+        .gte('due_date', isoDate(new Date()))
         .order('due_date', { ascending: true })
-        .limit(3),
+        .limit(10),
     ]);
+    if (txRes.error) setToast(`Couldn't load your spending. ${txRes.error.message}`);
+    else setTxns((txRes.data as Txn[]) || []);
+    if (taskRes.error) setToast(`Couldn't load what's coming up. ${taskRes.error.message}`);
+    else setTasks((taskRes.data as MoneyTask[]) || []);
+  }, [router]);
 
-    if (txnError || taskError) setToast("Some of your numbers didn't load. Check your connection.");
-    setTransactions(txns || []);
-    setTasks((taskRows as MoneyTask[]) || []);
-    const totalSpent = (txns || []).reduce((sum: number, t: any) => sum + t.amount, 0);
-    setSpent(totalSpent);
-    setLoading(false);
+  useFocusEffect(
+    useCallback(() => {
+      load().finally(() => setLoading(false));
+    }, [load]),
+  );
+
+  // Reload after every expense saved from the Log sheet.
+  useEffect(() => {
+    if (version > 0) load();
+  }, [version, load]);
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await load();
+    setRefreshing(false);
   };
 
-  useFocusEffect(useCallback(() => { loadData(); }, []));
+  const view = useMemo(() => {
+    const cycle = payCycle(profile?.payday);
+    const allowance = Number(profile?.allowance) || 0;
+    const spent = txns.reduce((s, x) => s + Number(x.amount), 0);
+    const left = allowance - spent;
+    const planned = tasks
+      .filter(x => x.type === 'pay' && x.amount && (dayInCycle(cycle, x.due_date) ?? 0) >= cycle.today)
+      .reduce((s, x) => s + Number(x.amount), 0);
+    const safeToday = Math.max(0, (left - planned) / cycle.daysToCover);
 
-  const allowance = profile?.allowance || 0;
-  const remaining = allowance - spent;
-  const now = new Date();
-  const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-  const today = now.getDate();
-  const daysLeft = daysInMonth - today;
-  const dailyBudget = daysLeft > 0 ? remaining / daysLeft : 0;
-  const progress = allowance > 0 ? spent / allowance : 0;
-  const hour = now.getHours();
-  const greeting = hour < 12 ? 'Morning' : hour < 18 ? 'Afternoon' : 'Evening';
+    // Runway: the category you spent most on, per day.
+    const perDay = new Map<number, Map<CategoryKey, number>>();
+    for (const x of txns) {
+      const day = dayInCycle(cycle, x.date);
+      if (!day) continue;
+      const key = categoryFor(x.category).key;
+      const m = perDay.get(day) ?? new Map<CategoryKey, number>();
+      m.set(key, (m.get(key) ?? 0) + Number(x.amount));
+      perDay.set(day, m);
+    }
+    const runway = Array.from({ length: cycle.days }, (_, i) => {
+      const m = perDay.get(i + 1);
+      if (!m) return null;
+      return [...m.entries()].sort((a, b) => b[1] - a[1])[0][0];
+    });
+    const due = tasks.map(x => dayInCycle(cycle, x.due_date)).filter((d): d is number => d !== null);
 
-  const spentByCategory = categories.map(cat => ({
-    ...cat,
-    spent: transactions
-      .filter(t => t.category === cat.label)
-      .reduce((sum, t) => sum + t.amount, 0),
-  }));
+    const totals = new Map<CategoryKey, number>();
+    for (const x of txns) {
+      const key = categoryFor(x.category).key;
+      totals.set(key, (totals.get(key) ?? 0) + Number(x.amount));
+    }
+    const byCategory = [...totals.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5);
+
+    return {
+      cycle,
+      allowance,
+      spent,
+      left,
+      planned,
+      safeToday,
+      runway,
+      due,
+      byCategory,
+      pace: pace(safeToday, allowance, cycle.days),
+    };
+  }, [profile, txns, tasks]);
 
   if (loading) {
     return (
-      <SafeAreaView style={styles.container}>
-        <ActivityIndicator style={{ flex: 1 }} color={colors.green} />
+      <SafeAreaView style={[styles.safe, styles.center]}>
+        <ActivityIndicator color={colors.green} />
       </SafeAreaView>
     );
   }
 
+  const { cycle } = view;
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'Morning' : hour < 18 ? 'Afternoon' : 'Evening';
+  const name = profile?.name?.trim() || 'there';
+  const paydayLine =
+    cycle.today === 1
+      ? 'Payday today'
+      : cycle.daysToPayday === 1
+        ? 'Payday tomorrow'
+        : `Payday in ${cycle.daysToPayday} days`;
+  const needsSetup = view.allowance <= 0;
+  const maxCat = view.byCategory[0]?.[1] ?? 1;
+
   return (
-    <SafeAreaView style={styles.container}>
-      <ScrollView showsVerticalScrollIndicator={false}>
-
-        <View style={styles.header}>
-          <Text style={styles.headerTitle} accessibilityRole="header">UniSurvival</Text>
+    <SafeAreaView style={styles.safe} edges={['top']}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.green} />}
+      >
+        <View style={styles.top}>
+          <Wordmark height={20} />
+          <IconButton Icon={CalendarDays} label="Money calendar" onPress={() => router.push('/calendar')} />
         </View>
 
-        <View style={styles.balanceArea}>
-          <Text style={styles.greeting}>
-            {greeting}, {profile?.name || 'there'}
-          </Text>
-          <Text style={styles.balance} accessibilityLabel={`${formatRand(remaining)} left this month`}>
-            {formatRand(remaining)}
-          </Text>
-          <Text style={styles.balanceSub}>left this month</Text>
-        </View>
-
-        <View style={styles.heroCard}>
-          <Text style={styles.heroLabel}>Daily budget</Text>
-          <Text style={styles.heroAmount}>
-            {formatRand(Math.max(dailyBudget, 0))} / day
-          </Text>
-          <View style={styles.progressBg}>
-            <View style={[styles.progressFill, { width: `${Math.min(progress * 100, 100)}%` }]} />
-          </View>
-          <View style={styles.progressRow}>
-            <Text style={styles.progressLabel}>
-              Day {today} of {daysInMonth}
-            </Text>
-            <View style={styles.chip}>
-              <Text style={styles.chipText}>{daysLeft} days left</Text>
+        <Hero>
+          <View style={styles.heroTop}>
+            <View style={styles.avatar}>
+              <Text style={styles.avatarText}>{name.charAt(0).toUpperCase()}</Text>
             </View>
-          </View>
-        </View>
-
-        <View style={styles.section}>
-          <View style={styles.sectionRow}>
-            <Text style={[styles.sectionTitle, { marginBottom: 0 }]}>Money tasks</Text>
-            <TouchableOpacity onPress={() => router.push('/tasks')}>
-              <Text style={styles.seeAll}>See all</Text>
-            </TouchableOpacity>
-          </View>
-          <View style={styles.txnCard}>
-            {tasks.length === 0 ? (
-              <TouchableOpacity onPress={() => router.push('/tasks')}>
-                <Text style={styles.emptyText}>
-                  Plan a payment or save goal. Tap to add a money task.
-                </Text>
-              </TouchableOpacity>
-            ) : (
-              tasks.map((task, i) => (
-                <TouchableOpacity
-                  key={task.id}
-                  style={[styles.txnRow, i === tasks.length - 1 && { borderBottomWidth: 0 }]}
-                  onPress={() => router.push('/tasks')}
-                >
-                  <View style={styles.taskIcon}>
-                    <Ionicons
-                      name={task.type === 'save' ? 'wallet-outline' : 'arrow-up-outline'}
-                      size={16}
-                      color={colors.greenText}
-                    />
-                  </View>
-                  <View style={styles.txnInfo}>
-                    <Text style={styles.txnName}>{task.title}</Text>
-                    <Text style={styles.txnDate}>
-                      {task.type === 'save' ? 'Save' : 'Pay'} by {formatShortDate(task.due_date)}
-                    </Text>
-                  </View>
-                  {task.amount != null && (
-                    <Text style={styles.txnAmount}>{formatRand(task.amount)}</Text>
-                  )}
-                </TouchableOpacity>
-              ))
-            )}
-          </View>
-          <TouchableOpacity
-            style={styles.calendarLink}
-            onPress={() => router.push('/calendar')}
-            accessibilityRole="link"
-          >
-            <Ionicons name="calendar-outline" size={18} color={colors.greenText} />
-            <Text style={styles.calendarLinkText}>Open money calendar</Text>
-          </TouchableOpacity>
-        </View>
-
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>This month by category</Text>
-          <View style={styles.categoryRow}>
-            {spentByCategory.map(cat => (
-              <TouchableOpacity
-                key={cat.label}
-                style={styles.categoryItem}
-                onPress={() => router.push('/(tabs)/log')}
-                accessibilityRole="button"
-                accessibilityLabel={`Log ${cat.label} spending. ${formatRand(cat.spent)} so far`}
-              >
-                <Ionicons name={cat.icon as any} size={24} color={colors.green} />
-                <Text style={styles.categoryLabel}>{cat.label}</Text>
-                <Text style={styles.categorySpent}>
-                  {formatRand(cat.spent)}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-        </View>
-
-        <View style={[styles.section, { marginBottom: 32 }]}>
-          <View style={styles.sectionRow}>
-            <Text style={[styles.sectionTitle, { marginBottom: 0 }]}>Recent</Text>
-            <TouchableOpacity onPress={() => router.push('/(tabs)/log')}>
-              <Text style={styles.seeAll}>See all</Text>
-            </TouchableOpacity>
-          </View>
-          <View style={styles.txnCard}>
-            {transactions.length === 0 ? (
-              <Text style={styles.emptyText}>
-                No expenses logged yet. Tap a category above to start.
+            <View style={{ flex: 1 }}>
+              <Text style={styles.hello} numberOfLines={1}>
+                {greeting}, {name}
               </Text>
-            ) : (
-              transactions.slice(0, 5).map((txn, i) => (
-                <View
-                  key={txn.id}
-                  style={[
-                    styles.txnRow,
-                    i === Math.min(transactions.length, 5) - 1 && { borderBottomWidth: 0 },
-                  ]}
-                >
-                  <Ionicons name="receipt-outline" size={16} color={colors.grey} />
-                  <View style={styles.txnInfo}>
-                    <Text style={styles.txnName}>{txn.category}</Text>
-                    <Text style={styles.txnDate}>{txn.note || 'No note'}</Text>
-                  </View>
-                  <Text style={styles.txnAmount}>
-                    -{formatRand(txn.amount)}
-                  </Text>
-                </View>
-              ))
-            )}
+              <Text style={styles.heroSub}>{paydayLine}</Text>
+            </View>
+            {needsSetup ? null : <Pill label={PACE_LABEL[view.pace]} tone={view.pace} onHero />}
           </View>
+
+          {needsSetup ? (
+            <View style={{ marginTop: space.md }}>
+              <Text style={styles.hello}>Add your allowance and payday to see what's safe to spend each day.</Text>
+              <Button
+                label="Set up my month"
+                variant="lime"
+                style={{ marginTop: space.sm }}
+                onPress={() => router.push('/me')}
+              />
+            </View>
+          ) : (
+            <>
+              <Text style={[styles.heroSub, { marginTop: space.md }]}>Safe to spend today</Text>
+              <Amount value={view.safeToday} size="hero" tone="lime" />
+              <Text style={styles.heroSub}>
+                {view.left >= 0
+                  ? `${formatRand(view.left)} left to cover ${cycle.daysToCover} ${cycle.daysToCover === 1 ? 'day' : 'days'}`
+                  : `${formatRand(-view.left)} past your budget this month`}
+                {view.planned > 0 ? `, ${formatRand(view.planned)} already planned` : ''}
+              </Text>
+              <View style={{ marginTop: space.sm }}>
+                <Runway
+                  days={cycle.days}
+                  today={cycle.today}
+                  spent={view.runway}
+                  due={view.due}
+                  onPressDay={() => router.push('/calendar')}
+                />
+              </View>
+            </>
+          )}
+        </Hero>
+
+        <View style={styles.actions}>
+          <QuickActionRow>
+            <QuickAction label="Log" Icon={Plus} tone="lime" onPress={() => openLog()} />
+            <QuickAction label="Pay back" Icon={HandCoins} tone="transport" onPress={() => router.push('/money')} />
+            <QuickAction label="Plan" Icon={PiggyBank} tone="social" onPress={() => router.push('/tasks')} />
+            <QuickAction
+              label="Data"
+              Icon={Smartphone}
+              tone="data"
+              onPress={() => openLog({ category: 'Data' })}
+              accessibilityHint="Log a data or airtime purchase"
+            />
+          </QuickActionRow>
         </View>
 
+        <SectionHeader title="Coming up" action={{ label: 'See all', onPress: () => router.push('/tasks') }} />
+        {tasks.length === 0 ? (
+          <Card>
+            <Text style={styles.body}>Plan a payment or a saving goal, and it shows up on your runway.</Text>
+            <Button
+              label="Plan something"
+              size="sm"
+              variant="secondary"
+              style={{ marginTop: space.sm }}
+              onPress={() => router.push('/tasks')}
+            />
+          </Card>
+        ) : (
+          <Card padding="none">
+            {tasks.slice(0, 3).map((task, i, arr) => {
+              const look = TASK_LOOK[task.type] ?? TASK_LOOK.plan;
+              return (
+                <ListRow
+                  key={task.id}
+                  title={task.title}
+                  subtitle={`${look.verb} ${formatShortDate(task.due_date)}`}
+                  Icon={look.Icon}
+                  tone={look.tone}
+                  amount={task.amount ?? undefined}
+                  onPress={() => router.push('/tasks')}
+                  divider={i < arr.length - 1}
+                />
+              );
+            })}
+          </Card>
+        )}
+
+        <SectionHeader title="Since payday" />
+        <Card>
+          {view.byCategory.length === 0 ? (
+            <Text style={styles.body}>Nothing logged since payday. Tap + to log your first spend.</Text>
+          ) : (
+            <>
+              <View style={styles.spentRow}>
+                <Amount value={view.spent} size="lg" />
+                <Text style={styles.muted}>spent of {formatRand(view.allowance)}</Text>
+              </View>
+              {view.byCategory.map(([key, value]) => {
+                const c = categoryByKey(key);
+                return (
+                  <View key={key} style={styles.barRow}>
+                    <Text style={styles.barLabel} numberOfLines={1}>
+                      {c.label}
+                    </Text>
+                    <View style={{ flex: 1 }}>
+                      <Bar value={value} max={maxCat} color={cats[key].solid} />
+                    </View>
+                    <Amount value={value} size="sm" style={styles.barAmount} />
+                  </View>
+                );
+              })}
+            </>
+          )}
+        </Card>
+
+        {txns.length > 0 ? (
+          <>
+            <SectionHeader title="Recent" />
+            <Card padding="none">
+              {txns.slice(0, 5).map((x, i, arr) => {
+                const c = categoryFor(x.category);
+                return (
+                  <ListRow
+                    key={x.id}
+                    title={x.note || c.label}
+                    subtitle={`${c.label} · ${formatShortDate(x.date)}`}
+                    Icon={c.Icon}
+                    tone={c.key}
+                    amount={Number(x.amount)}
+                    divider={i < arr.length - 1}
+                  />
+                );
+              })}
+            </Card>
+          </>
+        ) : null}
       </ScrollView>
       <Snackbar message={toast} onDismiss={() => setToast(null)} />
     </SafeAreaView>
@@ -287,202 +375,34 @@ export default function HomeScreen() {
 
 function createStyles(colors: ThemeColors) {
   return StyleSheet.create({
-    container: { flex: 1, backgroundColor: colors.canvas },
-    header: {
+    safe: { flex: 1, backgroundColor: colors.canvas },
+    center: { alignItems: 'center', justifyContent: 'center' },
+    content: { paddingHorizontal: space.md, paddingBottom: space.xxl },
+    top: {
       flexDirection: 'row',
-      justifyContent: 'space-between',
       alignItems: 'center',
-      paddingHorizontal: 16,
-      paddingTop: 16,
-      paddingBottom: 8,
-    },
-    headerTitle: {
-      fontSize: 22,
-      fontFamily: 'Roboto_700Bold',
-      color: colors.textDark,
-    },
-    balanceArea: {
-      paddingHorizontal: 16,
-      paddingTop: 16,
-      paddingBottom: 8,
-    },
-    greeting: {
-      fontSize: 14,
-      fontFamily: 'Roboto_400Regular',
-      color: colors.grey,
-      marginBottom: 8,
-    },
-    balance: {
-      fontSize: 44,
-      fontFamily: 'Roboto_700Bold',
-      color: colors.textDark,
-      letterSpacing: -1,
-    },
-    balanceSub: {
-      fontSize: 13,
-      fontFamily: 'Roboto_400Regular',
-      color: colors.grey,
-      marginTop: 4,
-    },
-    heroCard: {
-      backgroundColor: colors.hero,
-      borderRadius: 16,
-      padding: 16,
-      marginHorizontal: 16,
-      marginTop: 16,
-      borderWidth: 1,
-      borderColor: colors.heroBorder,
-    },
-    heroLabel: {
-      fontSize: 12,
-      fontFamily: 'Roboto_400Regular',
-      color: colors.onDeepMuted,
-      marginBottom: 8,
-    },
-    heroAmount: {
-      fontSize: 22,
-      fontFamily: 'Roboto_700Bold',
-      color: colors.onDeepTitle,
-      marginBottom: 16,
-    },
-    progressBg: {
-      backgroundColor: 'rgba(255,255,255,0.15)',
-      borderRadius: 4,
-      height: 6,
-      overflow: 'hidden',
-      marginBottom: 8,
-    },
-    progressFill: {
-      backgroundColor: colors.green,
-      borderRadius: 4,
-      height: 6,
-    },
-    progressRow: {
-      flexDirection: 'row',
       justifyContent: 'space-between',
-      alignItems: 'center',
+      paddingTop: space.xs,
+      paddingBottom: space.sm,
     },
-    progressLabel: {
-      fontSize: 12,
-      fontFamily: 'Roboto_400Regular',
-      color: colors.onDeepMuted,
-    },
-    chip: {
-      backgroundColor: colors.softGreen,
-      borderRadius: 16,
-      paddingHorizontal: 10,
-      paddingVertical: 4,
-    },
-    chipText: {
-      fontSize: 12,
-      fontFamily: 'Roboto_500Medium',
-      color: colors.greenText,
-    },
-    section: { paddingHorizontal: 16, marginTop: 32 },
-    sectionRow: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'center',
-      marginBottom: 16,
-    },
-    sectionTitle: {
-      fontSize: 15,
-      fontFamily: 'Roboto_700Bold',
-      color: colors.textDark,
-      marginBottom: 16,
-    },
-    seeAll: {
-      fontSize: 13,
-      fontFamily: 'Roboto_500Medium',
-      color: colors.greenText,
-      paddingVertical: 8,
-      paddingLeft: 12,
-    },
-    taskIcon: {
-      width: 32,
-      height: 32,
-      borderRadius: 16,
-      backgroundColor: colors.softGreen,
+    heroTop: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+    avatar: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      backgroundColor: colors.lime,
       alignItems: 'center',
       justifyContent: 'center',
     },
-    txnCard: {
-      backgroundColor: colors.card,
-      borderRadius: 16,
-      paddingHorizontal: 16,
-      borderWidth: 1,
-      borderColor: colors.border,
-    },
-    calendarLink: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 8,
-      marginTop: 8,
-      paddingVertical: 12,
-      alignSelf: 'flex-start',
-    },
-    calendarLinkText: {
-      fontSize: 14,
-      fontFamily: 'Roboto_500Medium',
-      color: colors.greenText,
-    },
-    categoryRow: {
-      flexDirection: 'row',
-      marginHorizontal: -4,
-    },
-    categoryItem: {
-      flex: 1,
-      alignItems: 'center',
-      gap: 6,
-      paddingVertical: 12,
-      marginHorizontal: 4,
-      backgroundColor: colors.card,
-      borderRadius: 16,
-      borderWidth: 1,
-      borderColor: colors.border,
-    },
-    categoryLabel: {
-      fontSize: 12,
-      fontFamily: 'Roboto_400Regular',
-      color: colors.textMedium,
-    },
-    categorySpent: {
-      fontSize: 13,
-      fontFamily: 'Roboto_500Medium',
-      color: colors.textDark,
-    },
-    txnRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 12,
-      paddingVertical: 16,
-      borderBottomWidth: 1,
-      borderBottomColor: colors.hairline,
-    },
-    txnInfo: { flex: 1 },
-    txnName: {
-      fontSize: 14,
-      fontFamily: 'Roboto_500Medium',
-      color: colors.textDark,
-    },
-    txnDate: {
-      fontSize: 12,
-      fontFamily: 'Roboto_400Regular',
-      color: colors.grey,
-      marginTop: 4,
-    },
-    txnAmount: {
-      fontSize: 14,
-      fontFamily: 'Roboto_500Medium',
-      color: colors.textDark,
-    },
-    emptyText: {
-      fontSize: 13,
-      fontFamily: 'Roboto_400Regular',
-      color: colors.muted,
-      textAlign: 'center',
-      paddingVertical: 24,
-      lineHeight: 20,
-    },
+    avatarText: { ...t.h3, color: colors.onLime },
+    hello: { ...t.bodyStrong, color: colors.heroText },
+    heroSub: { ...t.label, color: colors.heroMuted },
+    actions: { marginTop: space.md },
+    body: { ...t.body, color: colors.textMedium },
+    muted: { ...t.label, color: colors.textMedium },
+    spentRow: { flexDirection: 'row', alignItems: 'baseline', gap: space.xs, marginBottom: space.xs },
+    barRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: 6 },
+    barLabel: { ...t.label, color: colors.textDark, width: 76 },
+    barAmount: { width: 56, textAlign: 'right' },
   });
 }

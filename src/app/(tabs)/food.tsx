@@ -151,7 +151,7 @@ export default function GroceryScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.headerTitle} accessibilityRole="header">Grocery</Text>
+        <Text style={styles.headerTitle} accessibilityRole="header">Food</Text>
       </View>
 
       <ScrollView showsVerticalScrollIndicator={false}>

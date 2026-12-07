@@ -194,7 +194,7 @@ export default function DebtsScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.headerTitle} accessibilityRole="header">Debts</Text>
+        <Text style={styles.headerTitle} accessibilityRole="header">Money</Text>
         <TouchableOpacity
           style={styles.addBtn}
           onPress={() => setModalVisible(true)}

@@ -35,3 +35,10 @@ const BY_LABEL = new Map(CATEGORIES.map(c => [c.label.toLowerCase(), c]));
 export function categoryFor(label: string | null | undefined): Category {
   return BY_LABEL.get((label ?? '').trim().toLowerCase()) ?? CATEGORIES[CATEGORIES.length - 1];
 }
+
+const BY_KEY = new Map(CATEGORIES.map(c => [c.key, c]));
+
+/** Category by its colour key. */
+export function categoryByKey(key: CategoryKey): Category {
+  return BY_KEY.get(key) ?? CATEGORIES[CATEGORIES.length - 1];
+}

@@ -1,0 +1,360 @@
+import { NotebookPen, Repeat } from 'lucide-react-native';
+import {
+  ComponentRef,
+  createContext,
+  ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { CATEGORIES, categoryFor } from '../lib/categories';
+import { DEV_MOCK } from '../lib/dev';
+import { formatRand } from '../lib/format';
+import { supabase } from '../lib/supabase';
+import { ThemeColors } from '../theme/colors';
+import { useTheme } from '../theme/ThemeContext';
+import { amountFont, fonts, radius, space, type as t } from '../theme/tokens';
+import { Snackbar } from './snackbar';
+import { Button, Chip, IconTile, Sheet } from './ui';
+
+type OpenOptions = { category?: string };
+
+type LogSheetValue = {
+  /** Open the Log sheet, optionally with a category picked. */
+  openLog: (opts?: OpenOptions) => void;
+  /** Goes up by one after every saved expense. Screens reload when it changes. */
+  version: number;
+};
+
+const LogSheetContext = createContext<LogSheetValue | undefined>(undefined);
+
+export function useLogSheet() {
+  const ctx = useContext(LogSheetContext);
+  if (!ctx) throw new Error('useLogSheet must be called inside LogSheetProvider');
+  return ctx;
+}
+
+/** Holds the one Log sheet for the whole app. Wrap the app in this, inside ThemeProvider. */
+export function LogSheetProvider({ children }: { children: ReactNode }) {
+  const [visible, setVisible] = useState(false);
+  const [initial, setInitial] = useState<string | undefined>();
+  const [version, setVersion] = useState(0);
+  const [toast, setToast] = useState<string | null>(null);
+  const [openCount, setOpenCount] = useState(0);
+
+  const openLog = useCallback((opts?: OpenOptions) => {
+    setInitial(opts?.category);
+    setOpenCount(n => n + 1);
+    setVisible(true);
+  }, []);
+
+  const value = useMemo(() => ({ openLog, version }), [openLog, version]);
+
+  return (
+    <LogSheetContext.Provider value={value}>
+      {children}
+      <LogSheetBody
+        key={openCount}
+        visible={visible}
+        initialCategory={initial}
+        onClose={() => setVisible(false)}
+        onSaved={label => {
+          setVisible(false);
+          setVersion(v => v + 1);
+          setToast(`Logged ${label}.`);
+        }}
+      />
+      <Snackbar message={toast} onDismiss={() => setToast(null)} bottom={110} />
+    </LogSheetContext.Provider>
+  );
+}
+
+const QUICK_AMOUNTS = [10, 20, 50, 100];
+
+type Txn = { category: string; amount: number; note: string | null };
+type Regular = { category: string; amount: number; note: string | null; count: number };
+
+/** Keep digits and one dot, at most 2 decimals. */
+function cleanAmount(text: string): string {
+  let s = text.replace(',', '.').replace(/[^0-9.]/g, '');
+  const firstDot = s.indexOf('.');
+  if (firstDot !== -1) s = s.slice(0, firstDot + 1) + s.slice(firstDot + 1).replace(/\./g, '');
+  const [whole, dec] = s.split('.');
+  return dec !== undefined ? `${whole.slice(0, 6)}.${dec.slice(0, 2)}` : whole.slice(0, 6);
+}
+
+/** The most repeated category + amount pairs: your regulars. */
+function findRegulars(txns: Txn[]): Regular[] {
+  const map = new Map<string, Regular>();
+  for (const x of txns) {
+    const key = `${x.category}|${Math.round(x.amount)}`;
+    const hit = map.get(key);
+    if (hit) hit.count += 1;
+    else map.set(key, { category: x.category, amount: Math.round(x.amount), note: x.note, count: 1 });
+  }
+  return [...map.values()].filter(r => r.count >= 2).sort((a, b) => b.count - a.count).slice(0, 3);
+}
+
+type BodyProps = {
+  visible: boolean;
+  initialCategory?: string;
+  onClose: () => void;
+  onSaved: (label: string) => void;
+};
+
+function LogSheetBody({ visible, initialCategory, onClose, onSaved }: BodyProps) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  const amountRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const [amount, setAmount] = useState('');
+  const [category, setCategory] = useState<string | null>(initialCategory ?? null);
+  const [note, setNote] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [recent, setRecent] = useState<Txn[]>([]);
+
+  useEffect(() => {
+    if (!visible) return;
+    let cancelled = false;
+    (async () => {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) {
+        if (DEV_MOCK && !cancelled)
+          setRecent([
+            { category: 'Transport', amount: 18, note: 'Taxi' },
+            { category: 'Transport', amount: 18, note: 'Taxi' },
+            { category: 'Data', amount: 29, note: '1GB bundle' },
+            { category: 'Data', amount: 29, note: '1GB bundle' },
+            { category: 'Food', amount: 86, note: 'Checkers' },
+          ]);
+        return;
+      }
+      const { data, error: err } = await supabase
+        .from('transactions')
+        .select('category, amount, note')
+        .eq('user_id', user.id)
+        .eq('type', 'expense')
+        .order('date', { ascending: false })
+        .limit(40);
+      if (cancelled) return;
+      if (err) setError(`Couldn't load your regulars. ${err.message}`);
+      else setRecent((data as Txn[]) || []);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [visible]);
+
+  const regulars = useMemo(() => findRegulars(recent), [recent]);
+  const last = useMemo(() => (category ? recent.find(x => x.category === category) : undefined), [recent, category]);
+
+  const value = parseFloat(amount);
+  const hasAmount = Number.isFinite(value) && value > 0;
+  const ready = hasAmount && !!category;
+  const money = hasAmount ? formatRand(value, { cents: !Number.isInteger(value) }) : '';
+  const buttonLabel = !category ? 'Pick a category' : !hasAmount ? 'Enter an amount' : `Log ${money} to ${category}`;
+
+  const pick = (label: string) => {
+    setCategory(label);
+    setError(null);
+    if (!hasAmount) setTimeout(() => amountRef.current?.focus(), 60);
+  };
+
+  const applyRegular = (r: Regular) => {
+    setCategory(r.category);
+    setAmount(String(r.amount));
+    if (r.note) setNote(r.note);
+  };
+
+  const save = async () => {
+    if (!ready || !category) return;
+    setSaving(true);
+    setError(null);
+    const label = `${money} to ${category}`;
+    const { data: { user } } = await supabase.auth.getUser();
+
+    if (!user) {
+      setSaving(false);
+      if (!DEV_MOCK) {
+        setError('Sign in to save spending.');
+        return;
+      }
+      onSaved(label);
+      return;
+    }
+
+    const { error: err } = await supabase.from('transactions').insert({
+      user_id: user.id,
+      amount: value,
+      category,
+      note: note.trim() || null,
+      type: 'expense',
+      date: new Date().toISOString(),
+    });
+    setSaving(false);
+    if (err) {
+      setError(`Couldn't save that. ${err.message}`);
+      return;
+    }
+    onSaved(label);
+  };
+
+  return (
+    <Sheet
+      visible={visible}
+      onClose={onClose}
+      title="Log spending"
+      footer={
+        <View style={{ gap: space.xs }}>
+          {error ? (
+            <Text style={styles.error} accessibilityRole="alert">
+              {error}
+            </Text>
+          ) : null}
+          <Button label={buttonLabel} block onPress={save} disabled={!ready} loading={saving} />
+        </View>
+      }
+    >
+      {regulars.length > 0 ? (
+        <>
+          <Text style={styles.label}>Your regulars</Text>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={styles.chipRow}
+          >
+            {regulars.map(r => {
+              const c = categoryFor(r.category);
+              return (
+                <Chip
+                  key={`${r.category}-${r.amount}`}
+                  label={`${r.note || r.category} ${formatRand(r.amount)}`}
+                  Icon={c.Icon}
+                  category={c.key}
+                  onPress={() => applyRegular(r)}
+                  accessibilityLabel={`Fill in ${r.note || r.category}, ${formatRand(r.amount)}`}
+                />
+              );
+            })}
+          </ScrollView>
+        </>
+      ) : null}
+
+      <Text style={styles.label}>What was it for?</Text>
+      <View style={styles.grid} accessibilityRole="radiogroup">
+        {CATEGORIES.map(c => {
+          const active = category === c.label;
+          return (
+            <Pressable
+              key={c.key}
+              onPress={() => pick(c.label)}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: active }}
+              accessibilityLabel={c.label}
+              style={({ pressed }) => [styles.tile, pressed && styles.pressed]}
+            >
+              <IconTile Icon={c.Icon} tone={c.key} fill={active ? 'solid' : 'soft'} size={52} />
+              <Text style={[styles.tileLabel, active && styles.tileLabelActive]} numberOfLines={1}>
+                {c.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      <Text style={styles.label}>How much?</Text>
+      <Pressable style={styles.amountBox} onPress={() => amountRef.current?.focus()}>
+        <Text style={styles.amountPrefix}>R</Text>
+        <TextInput
+          ref={amountRef}
+          style={styles.amountInput}
+          value={amount}
+          onChangeText={x => setAmount(cleanAmount(x))}
+          placeholder="0"
+          placeholderTextColor={colors.muted}
+          keyboardType="decimal-pad"
+          returnKeyType="done"
+          accessibilityLabel="Amount in rand"
+          maxLength={9}
+        />
+      </Pressable>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={styles.chipRow}
+      >
+        {last ? (
+          <Chip
+            label={`Last ${formatRand(last.amount)}`}
+            Icon={Repeat}
+            onPress={() => setAmount(String(last.amount))}
+            accessibilityLabel={`Use your last ${category} amount, ${formatRand(last.amount)}`}
+          />
+        ) : null}
+        {QUICK_AMOUNTS.map(q => (
+          <Chip
+            key={q}
+            label={formatRand(q)}
+            selected={amount === String(q)}
+            onPress={() => setAmount(String(q))}
+            accessibilityLabel={`Set amount to ${formatRand(q)}`}
+          />
+        ))}
+      </ScrollView>
+
+      <View style={styles.noteRow}>
+        <NotebookPen size={18} color={colors.textMedium} />
+        <TextInput
+          style={styles.noteInput}
+          placeholder="Note, like Checkers or taxi to campus"
+          placeholderTextColor={colors.muted}
+          value={note}
+          onChangeText={setNote}
+          returnKeyType="done"
+          accessibilityLabel="Note, optional"
+          maxLength={60}
+        />
+      </View>
+    </Sheet>
+  );
+}
+
+function createStyles(colors: ThemeColors) {
+  return StyleSheet.create({
+    label: { ...t.h3, color: colors.textDark, marginTop: space.md, marginBottom: space.xs },
+    chipRow: { gap: space.xs, paddingRight: space.md },
+    grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: space.sm },
+    tile: { width: '25%', alignItems: 'center', gap: 6, paddingVertical: 2 },
+    pressed: { opacity: 0.8, transform: [{ scale: 0.96 }] },
+    tileLabel: { ...t.caption, color: colors.textMedium },
+    tileLabelActive: { fontFamily: fonts.bold, color: colors.textDark },
+    amountBox: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.card,
+      borderRadius: radius.lg,
+      borderWidth: 1,
+      borderColor: colors.border,
+      paddingHorizontal: space.md,
+      minHeight: 72,
+    },
+    amountPrefix: { ...amountFont, fontSize: 34, color: colors.textMedium, marginRight: 4 },
+    amountInput: { ...amountFont, flex: 1, minWidth: 0, fontSize: 34, color: colors.textDark, paddingVertical: space.xs },
+    noteRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: space.xs,
+      marginTop: space.sm,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.hairline,
+    },
+    noteInput: { ...t.body, flex: 1, minWidth: 0, color: colors.textDark, paddingVertical: space.sm },
+    error: { ...t.label, color: colors.danger },
+  });
+}

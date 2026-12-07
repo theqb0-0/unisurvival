@@ -165,7 +165,7 @@ export default function ProfileScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.headerTitle} accessibilityRole="header">Profile</Text>
+        <Text style={styles.headerTitle} accessibilityRole="header">Me</Text>
       </View>
 
       <ScrollView showsVerticalScrollIndicator={false}>

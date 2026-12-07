@@ -25,25 +25,27 @@ src/
       shopping.tsx         Full shopping list from shopping_list
       pantry.tsx           Full pantry from pantry
     (tabs)/
-      _layout.tsx          Tab bar: outline vs filled icons, green active, Pressable, canvas background
-      index.tsx            Home: balance, daily budget, money tasks preview, categories, recent txs
-      log.tsx              Log Expense: numpad, categories, note -> transactions
-      debts.tsx            Debts: I owe / owed to me, add and settle
-      grocery.tsx          Food budget, meals, cards to shopping/pantry, receipt stub
-      profile.tsx          User, budget card + edit modal, preferences, dark toggle, sign out
+      _layout.tsx          Tab bar: Home, Money, centre + (opens Log sheet), Food, Me; Lucide icons
+      index.tsx            Home: hero (safe to spend today, pace pill, runway), quick actions, coming up, since payday, recent
+      log.tsx              Not a screen: deep links to /log open the Log sheet over Home
+      money.tsx            Money (for now the old Debts screen: I owe / owed to me, add and settle)
+      food.tsx             Food (for now the old Grocery screen)
+      me.tsx               Me (for now the old Profile screen)
     onboarding/
       splash.tsx  problem.tsx  signup.tsx  signin.tsx  verify.tsx  setup.tsx
   components/
     ui/                    Design kit: Hero, Runway, Amount, Card, ListRow, Chip, Pill, QuickAction, Sheet, Button, Header, IconTile, Bar, Logo
     primary-button.tsx  screen-header.tsx  onboarding-header.tsx  Older shared pieces; replace with ui/ as screens are rebuilt
     otp-input.tsx          OTP: hidden TextInput + 6 boxes
-    snackbar.tsx           Micro-toast (Profile, Grocery, tasks/calendar; not app-wide yet)
+    snackbar.tsx           Micro-toast; optional bottom offset to clear the tab bar
+    log-sheet.tsx          LogSheetProvider + useLogSheet(): openLog({ category? }) from anywhere, version bumps after each save
   lib/
     supabase.ts            Supabase client (AsyncStorage session persistence)
     auth-helpers.ts        Email validation, auth error mapping, profileNeedsSetup
     dev.ts                 DEV_MOCK flag (EXPO_PUBLIC_DEV_MOCK)
     money-tasks.ts         Types, mocks, formatDueLabel
     format.ts              formatRand, formatShortDate, ordinal
+    cycle.ts               Pay cycle maths: payCycle(payday), dayInCycle, pace (On track / Tight week / Go slow)
     categories.ts          Category list (stored label, key, Lucide icon), categoryFor()
   theme/
     colors.ts              lightColors + charcoal darkColors, category colours (light + dark)
@@ -113,15 +115,19 @@ New: Splash -> Problem -> Signup (name + email, OTP) -> Verify -> Setup only if 
 - Outlast brand: icon set, adaptive and themed icons, splash, wordmark in `assets/brand`; app name Outlast, package `africa.outlast.app`
 - Design kit (Dec 2026, branch `design/kit`): charcoal dark, category colours, Sora, Lucide, 14 components in `src/components/ui`, preview at `/dev/kit`
 
+- New navigation and Log sheet (branch `feature/nav-home`): + opens one Log sheet app-wide; Home rebuilt on the kit with the runway and safe to spend today over the pay cycle
+
 ## Open
 - **Problem screen:** fill `STAT_SOURCE` with where the 59% figure comes from
 - **Brand text:** in-app copy still says UniSurvival (onboarding splash, Home title, Profile Pro card); change as each screen is rebuilt
-- **Rebuild order:** nav (Home, Money, + Log sheet, Food, Me), Home with runway, Money, Food, Me, first-run guidance
+- **Rebuild order:** Money (coming up, debts with net position, debit orders, month view), Food, Me, first-run guidance
+- **Log sheet on Android:** check the keyboard does not cover the Log button inside the sheet
+- **Runway tap:** opens the month calendar for now; a day view comes with Money
 - **Auth:** OTP email end-to-end verification on device (see `docs/auth-resume.md`; UX ready, confirm on device)
 - **Supabase:** Apply `money_tasks`, `shopping_pantry_rls`, and `20261120_ai_usage` migrations on the live project if not already run; deploy `parse-receipt` and set `GEMINI_API_KEY` secret
 - **Dead ends / stubs:** Receipt scan (toast only), Notifications and Categories rows labeled "Soon" (no push system yet)
 - **setup.tsx:** signed-out path redirects to signin; budget duplicate insert on returning setup not yet upserted
-- **Snackbar:** Replace remaining `Alert.alert` usage app-wide (Log, setup, verify, debts modals, etc.)
+- **Snackbar:** Replace remaining `Alert.alert` usage app-wide (setup, verify, debts modals, etc.)
 - **iOS icon:** `assets/expo.icon` is still the Expo template (iOS deferred)
 
 ## Planned features (in order)

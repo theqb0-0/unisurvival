@@ -10,6 +10,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
+import { LogSheetProvider } from '../components/log-sheet';
 import { ThemeProvider } from '../theme/ThemeContext';
 
 SplashScreen.preventAutoHideAsync();
@@ -36,20 +37,22 @@ export default function RootLayout() {
 
   return (
     <ThemeProvider>
-      <Stack screenOptions={{ headerShown: false }}>
-        <Stack.Screen name="index" />
-        <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="tasks" />
-        <Stack.Screen name="calendar" />
-        <Stack.Screen name="grocery/shopping" />
-        <Stack.Screen name="grocery/pantry" />
-        <Stack.Screen name="onboarding/splash" />
-        <Stack.Screen name="onboarding/problem" />
-        <Stack.Screen name="onboarding/signup" />
-        <Stack.Screen name="onboarding/verify" />
-        <Stack.Screen name="onboarding/setup" />
-        <Stack.Screen name="dev/kit" />
-      </Stack>
+      <LogSheetProvider>
+        <Stack screenOptions={{ headerShown: false }}>
+          <Stack.Screen name="index" />
+          <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="tasks" />
+          <Stack.Screen name="calendar" />
+          <Stack.Screen name="grocery/shopping" />
+          <Stack.Screen name="grocery/pantry" />
+          <Stack.Screen name="onboarding/splash" />
+          <Stack.Screen name="onboarding/problem" />
+          <Stack.Screen name="onboarding/signup" />
+          <Stack.Screen name="onboarding/verify" />
+          <Stack.Screen name="onboarding/setup" />
+          <Stack.Screen name="dev/kit" />
+        </Stack>
+      </LogSheetProvider>
     </ThemeProvider>
   );
 }

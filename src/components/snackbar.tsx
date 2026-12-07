@@ -7,9 +7,11 @@ type Props = {
   message: string | null;
   onDismiss: () => void;
   durationMs?: number;
+  /** Distance from the bottom edge. Raise it above a tab bar. */
+  bottom?: number;
 };
 
-export function Snackbar({ message, onDismiss, durationMs = 2400 }: Props) {
+export function Snackbar({ message, onDismiss, durationMs = 2400, bottom }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const opacity = useRef(new Animated.Value(0)).current;
@@ -30,7 +32,12 @@ export function Snackbar({ message, onDismiss, durationMs = 2400 }: Props) {
   if (!message) return null;
 
   return (
-    <Animated.View style={[styles.wrap, { opacity }]} pointerEvents="none">
+    <Animated.View
+      style={[styles.wrap, { opacity }, bottom !== undefined && { bottom }]}
+      pointerEvents="none"
+      accessibilityLiveRegion="polite"
+      accessibilityRole="alert"
+    >
       <Text style={styles.text}>{message}</Text>
     </Animated.View>
   );
