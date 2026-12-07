@@ -183,7 +183,14 @@ export default function HomeScreen() {
                   today={cycle.today}
                   spent={view.runway}
                   due={view.dueDays}
-                  onPressDay={() => router.push('/calendar')}
+                  onPressDay={day =>
+                    router.push({
+                      pathname: '/calendar',
+                      params: {
+                        day: isoDate(new Date(cycle.start.getFullYear(), cycle.start.getMonth(), cycle.start.getDate() + day - 1)),
+                      },
+                    })
+                  }
                 />
               </View>
             </>

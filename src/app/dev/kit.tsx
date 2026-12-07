@@ -21,6 +21,7 @@ import {
   Button,
   Card,
   Chip,
+  DealCard,
   Header,
   Hero,
   IconButton,
@@ -182,6 +183,11 @@ export default function KitScreen() {
               <Button label="See my payday recap" variant="lime" style={{ marginTop: space.sm }} onPress={() => {}} />
             </Hero>
           </View>
+
+          <SectionHeader title="Partner deal (only in context)" />
+          <DealCard
+            deal={{ id: 'k1', partner: 'Example Store', title: '10% off a 10kg bag of rice', body: 'Show this at the till. Ends Friday.', url: 'https://example.com' }}
+          />
 
           <SectionHeader title="Brand" />
           <Card>

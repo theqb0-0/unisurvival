@@ -9,6 +9,7 @@ import {
   Amount,
   Button,
   Card,
+  DealCard,
   Header,
   Hero,
   IconTile,
@@ -19,6 +20,7 @@ import {
   Sheet,
 } from '../../components/ui';
 import { formatRand } from '../../lib/format';
+import { Deal, loadDeals } from '../../lib/deals';
 import { addToShopping, FoodData, loadFood } from '../../lib/food-data';
 import { Combo, combos, foodRunway, itemDaysLeft, needLabel, slotNow } from '../../lib/grocery';
 import { supabase } from '../../lib/supabase';
@@ -39,6 +41,7 @@ export default function FoodScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [recipe, setRecipe] = useState<Combo | null>(null);
+  const [deals, setDeals] = useState<Deal[]>([]);
 
   const load = useCallback(async () => {
     const d = await loadFood();
@@ -48,6 +51,9 @@ export default function FoodScreen() {
     }
     if (d.errors.length) setToast(d.errors[0]);
     setData(d);
+    const dl = await loadDeals('food');
+    if (dl.error) console.warn('deals', dl.error);
+    setDeals(dl.deals);
   }, [router]);
 
   useFocusEffect(
@@ -274,6 +280,11 @@ export default function FoodScreen() {
           block
           onPress={() => router.push({ pathname: '/grocery/pantry', params: { add: '1' } })}
         />
+        {deals.map(d => (
+          <View key={d.id} style={{ marginTop: space.md }}>
+            <DealCard deal={d} onError={setToast} />
+          </View>
+        ))}
       </ScrollView>
 
       <Sheet

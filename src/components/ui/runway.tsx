@@ -95,7 +95,7 @@ export function Runway({ days, today, spent = [], due = [], onPressDay, surface 
       onPress={e => handlePress(e.nativeEvent.locationX)}
       accessibilityRole={onPressDay ? 'button' : 'image'}
       accessibilityLabel={`Runway: day ${now} of ${total}. ${left} ${left === 1 ? 'day' : 'days'} to cover.`}
-      accessibilityHint={onPressDay ? 'Opens your days' : undefined}
+      accessibilityHint={onPressDay ? 'Opens that day in the calendar' : undefined}
       style={styles.row}
     >
       {bars}

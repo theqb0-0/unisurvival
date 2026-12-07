@@ -1,194 +1,236 @@
-import { Ionicons } from '@expo/vector-icons';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { ChevronLeft, ChevronRight, HandCoins, PiggyBank, Plus, Repeat, Target } from 'lucide-react-native';
 import { useCallback, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Snackbar } from '../../components/snackbar';
+import { Amount, Button, Card, Header, IconButton, ListRow, SectionHeader } from '../../components/ui';
+import type { TileTone } from '../../components/ui';
+import { categoryFor } from '../../lib/categories';
+import { isoDate, parseLocal } from '../../lib/cycle';
+import { DebitOrder, isMissingTable, MOCK_DEBIT_ORDERS } from '../../lib/debit-orders';
 import { DEV_MOCK } from '../../lib/dev';
-import { formatDueLabel, mockMoneyTasks, MoneyTask } from '../../lib/money-tasks';
-import { ScreenHeader, HeaderAction } from '../../components/screen-header';
-import { PrimaryButton } from '../../components/primary-button';
-import { formatRand, formatShortDate } from '../../lib/format';
+import { formatRand } from '../../lib/format';
+import { loadMoney } from '../../lib/money-data';
+import { mockMoneyTasks, MoneyTask } from '../../lib/money-tasks';
 import { supabase } from '../../lib/supabase';
-import { ThemeColors } from '../../theme/colors';
+import type { CategoryKey, ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
+import { fonts, radius, space, type as t } from '../../theme/tokens';
 
-const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+type Txn = { id: string; category: string; amount: number; note: string | null; date: string };
+const WEEK = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+const TASK_LOOK: Record<string, { Icon: typeof HandCoins; tone: TileTone }> = {
+  pay: { Icon: HandCoins, tone: 'transport' },
+  save: { Icon: PiggyBank, tone: 'social' },
+  plan: { Icon: Target, tone: 'data' },
+};
 
-function pad2(n: number) {
-  return n < 10 ? `0${n}` : String(n);
-}
-
-function isoForDay(year: number, month: number, day: number) {
-  return `${year}-${pad2(month + 1)}-${pad2(day)}`;
-}
-
-export default function MoneyCalendarScreen() {
+/**
+ * Month view: what you spent each day (category colour) and what is due (amber dot).
+ * Tap a day to see it. Opened from the runway with ?day=YYYY-MM-DD.
+ */
+export default function CalendarScreen() {
   const router = useRouter();
-  const { colors } = useTheme();
+  const params = useLocalSearchParams<{ day?: string }>();
+  const { colors, cats } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
+  const start = parseLocal(params.day ?? '') ?? new Date();
+  const [cursor, setCursor] = useState({ year: start.getFullYear(), month: start.getMonth() });
+  const [selected, setSelected] = useState(isoDate(start));
   const [tasks, setTasks] = useState<MoneyTask[]>([]);
+  const [orders, setOrders] = useState<DebitOrder[]>([]);
+  const [txns, setTxns] = useState<Txn[]>([]);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<string | null>(null);
-  const [cursor, setCursor] = useState(() => {
-    const n = new Date();
-    return { year: n.getFullYear(), month: n.getMonth() };
-  });
-  const [selectedIso, setSelectedIso] = useState(() => new Date().toISOString().slice(0, 10));
 
-  const loadTasks = async () => {
-    setLoading(true);
+  const load = useCallback(async () => {
+    const { year, month } = cursor;
+    const from = new Date(year, month, 1);
+    const to = new Date(year, month + 1, 1);
     const { data: { user } } = await supabase.auth.getUser();
-
     if (!user) {
       if (!DEV_MOCK) {
-        setLoading(false);
         router.replace('/onboarding/splash');
         return;
       }
-      setTasks(mockMoneyTasks);
-      setLoading(false);
+      const m = await loadMoney();
+      setTasks(mockMoneyTasks.concat(m.tasks.map(x => ({ ...x, type: x.type as MoneyTask['type'], status: 'open' as const }))));
+      setOrders(MOCK_DEBIT_ORDERS);
+      setTxns(m.txns.filter(x => new Date(x.date) >= from && new Date(x.date) < to));
       return;
     }
+    const [tk, tx, dO] = await Promise.all([
+      supabase
+        .from('money_tasks')
+        .select('id, title, amount, due_date, type, status')
+        .eq('user_id', user.id)
+        .gte('due_date', isoDate(from))
+        .lt('due_date', isoDate(to)),
+      supabase
+        .from('transactions')
+        .select('id, category, amount, note, date')
+        .eq('user_id', user.id)
+        .eq('type', 'expense')
+        .gte('date', from.toISOString())
+        .lt('date', to.toISOString())
+        .order('date', { ascending: true }),
+      supabase.from('debit_orders').select('id, name, amount, day_of_month, category, active').eq('user_id', user.id).eq('active', true),
+    ]);
+    if (tk.error) setToast(`Couldn't load plans. ${tk.error.message}`);
+    else setTasks((tk.data as MoneyTask[]) || []);
+    if (tx.error) setToast(`Couldn't load spending. ${tx.error.message}`);
+    else setTxns((tx.data as Txn[]) || []);
+    if (dO.error && !isMissingTable(dO.error)) setToast(`Couldn't load debit orders. ${dO.error.message}`);
+    setOrders(((dO.data as DebitOrder[]) || []).map(o => ({ ...o, amount: Number(o.amount) })));
+  }, [cursor, router]);
 
-    const { data, error } = await supabase
-      .from('money_tasks')
-      .select('*')
-      .eq('user_id', user.id)
-      .eq('status', 'open')
-      .order('due_date', { ascending: true });
-
-    if (error) {
-      setToast(error.message);
-      setTasks([]);
-    } else {
-      setTasks((data as MoneyTask[]) || []);
-    }
-    setLoading(false);
-  };
-
-  useFocusEffect(useCallback(() => { loadTasks(); }, []));
-
-  const tasksByDate = useMemo(() => {
-    const map = new Map<string, MoneyTask[]>();
-    for (const t of tasks) {
-      const list = map.get(t.due_date) || [];
-      list.push(t);
-      map.set(t.due_date, list);
-    }
-    return map;
-  }, [tasks]);
+  useFocusEffect(
+    useCallback(() => {
+      load().finally(() => setLoading(false));
+    }, [load]),
+  );
 
   const { year, month } = cursor;
-  const firstDay = new Date(year, month, 1);
   const daysInMonth = new Date(year, month + 1, 0).getDate();
-  const startOffset = (firstDay.getDay() + 6) % 7;
-  const cells: (number | null)[] = [];
-  for (let i = 0; i < startOffset; i++) cells.push(null);
-  for (let d = 1; d <= daysInMonth; d++) cells.push(d);
+  const offset = (new Date(year, month, 1).getDay() + 6) % 7;
+  const iso = (d: number) => isoDate(new Date(year, month, d));
+  const today = isoDate(new Date());
 
-  const monthLabel = firstDay.toLocaleDateString('en-ZA', { month: 'long', year: 'numeric' });
-  const selectedTasks = tasksByDate.get(selectedIso) || [];
-
-  const shiftMonth = (delta: number) => {
-    setCursor(prev => {
-      const d = new Date(prev.year, prev.month + delta, 1);
-      return { year: d.getFullYear(), month: d.getMonth() };
-    });
-  };
+  const byDay = useMemo(() => {
+    const spend = new Map<string, Map<CategoryKey, number>>();
+    for (const x of txns) {
+      const k = isoDate(new Date(x.date));
+      const m = spend.get(k) ?? new Map<CategoryKey, number>();
+      const c = categoryFor(x.category).key;
+      m.set(c, (m.get(c) ?? 0) + Number(x.amount));
+      spend.set(k, m);
+    }
+    const due = new Set<string>();
+    for (const x of tasks) if (x.status === 'open') due.add(x.due_date);
+    for (const o of orders) due.add(isoDate(new Date(year, month, Math.min(o.day_of_month, daysInMonth))));
+    return { spend, due };
+  }, [txns, tasks, orders, year, month, daysInMonth]);
 
   if (loading) {
     return (
-      <SafeAreaView style={styles.container}>
-        <ActivityIndicator style={{ flex: 1 }} color={colors.green} />
+      <SafeAreaView style={[styles.safe, styles.center]}>
+        <ActivityIndicator color={colors.green} />
       </SafeAreaView>
     );
   }
 
+  const label = new Date(year, month, 1).toLocaleDateString('en-ZA', { month: 'long', year: 'numeric' });
+  const shift = (n: number) => {
+    const d = new Date(year, month + n, 1);
+    setCursor({ year: d.getFullYear(), month: d.getMonth() });
+    setSelected(isoDate(d));
+  };
+  const monthSpent = txns.reduce((s, x) => s + Number(x.amount), 0);
+
+  const sel = parseLocal(selected) ?? new Date();
+  const dayTxns = txns.filter(x => isoDate(new Date(x.date)) === selected);
+  const dayTasks = tasks.filter(x => x.due_date === selected);
+  const dayOrders = orders.filter(o => Math.min(o.day_of_month, daysInMonth) === sel.getDate() && sel.getMonth() === month);
+  const daySpent = dayTxns.reduce((s, x) => s + Number(x.amount), 0);
+  const selLabel = `${sel.toLocaleDateString('en-ZA', { weekday: 'long' })} ${sel.getDate()} ${sel.toLocaleDateString('en-ZA', { month: 'long' })}`;
+
+  const cells: (number | null)[] = [...Array(offset).fill(null), ...Array.from({ length: daysInMonth }, (_, i) => i + 1)];
+  while (cells.length % 7) cells.push(null);
+
   return (
-    <SafeAreaView style={styles.container}>
-      <ScreenHeader
-        title="Money calendar"
-        right={<HeaderAction label="All tasks" icon="list" onPress={() => router.push('/tasks')} />}
-      />
-
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 32 }}>
-        <View style={styles.monthRow}>
-          <TouchableOpacity onPress={() => shiftMonth(-1)}>
-            <Ionicons name="chevron-back" size={20} color={colors.green} />
-          </TouchableOpacity>
-          <Text style={styles.monthTitle}>{monthLabel}</Text>
-          <TouchableOpacity onPress={() => shiftMonth(1)}>
-            <Ionicons name="chevron-forward" size={20} color={colors.green} />
-          </TouchableOpacity>
-        </View>
-
-        <View style={styles.card}>
-          <View style={styles.weekRow}>
-            {WEEKDAYS.map(w => (
-              <Text key={w} style={styles.weekDay}>{w}</Text>
+    <SafeAreaView style={styles.safe} edges={['top']}>
+      <Header back eyebrow="Money" title="Calendar" right={<IconButton Icon={Plus} label="Add a plan" onPress={() => router.push('/tasks')} />} />
+      <ScrollView contentContainerStyle={styles.content}>
+        <Card>
+          <View style={styles.monthRow}>
+            <IconButton Icon={ChevronLeft} label="Previous month" variant="plain" onPress={() => shift(-1)} />
+            <View style={{ alignItems: 'center' }}>
+              <Text style={styles.month}>{label}</Text>
+              <Text style={styles.sub}>{formatRand(monthSpent)} spent</Text>
+            </View>
+            <IconButton Icon={ChevronRight} label="Next month" variant="plain" onPress={() => shift(1)} />
+          </View>
+          <View style={styles.week}>
+            {WEEK.map((w, i) => (
+              <Text key={i} style={styles.weekDay}>
+                {w}
+              </Text>
             ))}
           </View>
           <View style={styles.grid}>
-            {cells.map((day, i) => {
-              if (day == null) {
-                return <View key={`e-${i}`} style={styles.cell} />;
-              }
-              const iso = isoForDay(year, month, day);
-              const hasTasks = tasksByDate.has(iso);
-              const selected = iso === selectedIso;
-              const now = new Date();
-              const isToday = iso === isoForDay(now.getFullYear(), now.getMonth(), now.getDate());
+            {cells.map((d, i) => {
+              if (d === null) return <View key={`e${i}`} style={styles.cell} />;
+              const k = iso(d);
+              const m = byDay.spend.get(k);
+              const top = m ? [...m.entries()].sort((a, b) => b[1] - a[1])[0][0] : null;
+              const isSel = k === selected;
+              const isToday = k === today;
               return (
-                <TouchableOpacity
-                  key={iso}
-                  style={[styles.cell, isToday && styles.cellToday, selected && styles.cellSelected]}
-                  onPress={() => setSelectedIso(iso)}
+                <Pressable
+                  key={k}
+                  onPress={() => setSelected(k)}
                   accessibilityRole="button"
-                  accessibilityState={{ selected }}
-                  accessibilityLabel={`${formatDueLabel(iso)}${isToday ? ', today' : ''}${hasTasks ? ', has money tasks' : ''}`}
+                  accessibilityState={{ selected: isSel }}
+                  accessibilityLabel={`${d} ${label}${m ? ', spent' : ''}${byDay.due.has(k) ? ', something due' : ''}`}
+                  style={styles.cell}
                 >
-                  <Text style={[styles.cellText, selected && styles.cellTextSelected]}>{day}</Text>
-                  <View style={[styles.dot, !hasTasks && { opacity: 0 }]} />
-                </TouchableOpacity>
+                  <View style={[styles.day, isToday && styles.dayToday, isSel && styles.daySel]}>
+                    <Text style={[styles.dayNum, isSel && styles.dayNumSel]}>{d}</Text>
+                  </View>
+                  <View style={styles.marks}>
+                    <View style={[styles.spendMark, top ? { backgroundColor: cats[top].solid } : null]} />
+                    {byDay.due.has(k) ? <View style={styles.dueDot} /> : null}
+                  </View>
+                </Pressable>
               );
             })}
           </View>
-        </View>
+        </Card>
 
-        <Text style={styles.dayHeading}>{formatDueLabel(selectedIso)}</Text>
-        <View style={styles.card}>
-          {selectedTasks.length === 0 ? (
-            <Text style={styles.empty}>Nothing due this day. Add a task with this date.</Text>
-          ) : (
-            selectedTasks.map((t, i) => (
-              <View
-                key={t.id}
-                style={[styles.taskRow, i === selectedTasks.length - 1 && { borderBottomWidth: 0 }]}
-              >
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.taskTitle}>{t.title}</Text>
-                  <Text style={styles.taskMeta}>{t.type === 'save' ? 'Save' : t.type === 'pay' ? 'Pay' : t.type}</Text>
-                </View>
-                {t.amount != null && <Text style={styles.taskAmount}>{formatRand(t.amount)}</Text>}
-              </View>
-            ))
-          )}
-        </View>
-
-        <TouchableOpacity style={styles.linkRow} onPress={() => router.push('/tasks')}>
-          <Text style={styles.linkText}>Manage all money tasks</Text>
-          <Ionicons name="chevron-forward" size={16} color={colors.green} />
-        </TouchableOpacity>
+        <SectionHeader title={selLabel} />
+        {dayTxns.length + dayTasks.length + dayOrders.length === 0 ? (
+          <Card>
+            <Text style={styles.body}>{selected < today ? 'Nothing spent. A no-spend day.' : 'Nothing logged or due.'}</Text>
+            {selected >= today ? (
+              <Button label="Plan something" icon={Plus} size="sm" variant="secondary" style={{ marginTop: space.sm }} onPress={() => router.push('/tasks')} />
+            ) : null}
+          </Card>
+        ) : (
+          <Card padding="none">
+            {[
+              ...dayOrders.map(o => {
+                const c = categoryFor(o.category);
+                return <ListRow key={`o${o.id}`} title={o.name} subtitle="Debit order" Icon={Repeat} tone={c.key} amount={o.amount} />;
+              }),
+              ...dayTasks.map(x => {
+                const look = TASK_LOOK[x.type] ?? TASK_LOOK.plan;
+                return (
+                  <ListRow
+                    key={`t${x.id}`}
+                    title={x.title}
+                    subtitle={x.status === 'done' ? 'Done' : x.type === 'save' ? 'Saving' : 'Due'}
+                    Icon={look.Icon}
+                    tone={look.tone}
+                    amount={x.amount ?? undefined}
+                    onPress={() => router.push('/tasks')}
+                  />
+                );
+              }),
+              ...dayTxns.map(x => {
+                const c = categoryFor(x.category);
+                return <ListRow key={`x${x.id}`} title={x.note || c.label} subtitle={c.label} Icon={c.Icon} tone={c.key} amount={Number(x.amount)} />;
+              }),
+            ]}
+          </Card>
+        )}
+        {daySpent > 0 ? (
+          <View style={styles.totalRow}>
+            <Text style={styles.body}>Spent this day</Text>
+            <Amount value={daySpent} size="md" />
+          </View>
+        ) : null}
       </ScrollView>
-
       <Snackbar message={toast} onDismiss={() => setToast(null)} />
     </SafeAreaView>
   );
@@ -196,134 +238,25 @@ export default function MoneyCalendarScreen() {
 
 function createStyles(colors: ThemeColors) {
   return StyleSheet.create({
-    container: { flex: 1, backgroundColor: colors.canvas },
-    header: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      paddingHorizontal: 16,
-      paddingTop: 8,
-      paddingBottom: 8,
-    },
-    headerTitle: {
-      fontSize: 18,
-      fontFamily: 'Roboto_700Bold',
-      color: colors.textDark,
-    },
-    monthRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      paddingHorizontal: 24,
-      marginBottom: 8,
-    },
-    monthTitle: {
-      fontSize: 16,
-      fontFamily: 'Roboto_700Bold',
-      color: colors.textDark,
-    },
-    card: {
-      marginHorizontal: 16,
-      backgroundColor: colors.card,
-      borderRadius: 16,
-      borderWidth: 1,
-      borderColor: colors.border,
-      padding: 12,
-      marginBottom: 16,
-    },
-    weekRow: {
-      flexDirection: 'row',
-      marginBottom: 8,
-    },
-    weekDay: {
-      flex: 1,
-      textAlign: 'center',
-      fontSize: 12,
-      fontFamily: 'Roboto_500Medium',
-      color: colors.muted,
-    },
-    grid: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-    },
-    cell: {
-      width: `${100 / 7}%`,
-      aspectRatio: 1,
-      alignItems: 'center',
-      justifyContent: 'center',
-      borderRadius: 12,
-    },
-    cellToday: {
-      borderWidth: 1.5,
-      borderColor: colors.green,
-    },
-    cellSelected: {
-      backgroundColor: colors.softGreen,
-    },
-    cellText: {
-      fontSize: 15,
-      fontFamily: 'Roboto_500Medium',
-      color: colors.textDark,
-    },
-    cellTextSelected: {
-      color: colors.textDark,
-      fontFamily: 'Roboto_700Bold',
-    },
-    dot: {
-      width: 6,
-      height: 6,
-      borderRadius: 3,
-      backgroundColor: colors.green,
-      marginTop: 2,
-    },
-    dayHeading: {
-      fontSize: 15,
-      fontFamily: 'Roboto_700Bold',
-      color: colors.textDark,
-      paddingHorizontal: 16,
-      marginBottom: 8,
-    },
-    taskRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      paddingVertical: 12,
-      borderBottomWidth: 1,
-      borderBottomColor: colors.hairline,
-    },
-    taskTitle: {
-      fontSize: 14,
-      fontFamily: 'Roboto_500Medium',
-      color: colors.textDark,
-    },
-    taskMeta: {
-      fontSize: 12,
-      fontFamily: 'Roboto_400Regular',
-      color: colors.grey,
-      marginTop: 2,
-    },
-    taskAmount: {
-      fontSize: 13,
-      fontFamily: 'Roboto_700Bold',
-      color: colors.textDark,
-    },
-    empty: {
-      fontSize: 13,
-      fontFamily: 'Roboto_400Regular',
-      color: colors.muted,
-      textAlign: 'center',
-      paddingVertical: 16,
-    },
-    linkRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: 4,
-      marginTop: 8,
-    },
-    linkText: {
-      fontSize: 13,
-      fontFamily: 'Roboto_500Medium',
-      color: colors.green,
-    },
+    safe: { flex: 1, backgroundColor: colors.canvas },
+    center: { alignItems: 'center', justifyContent: 'center' },
+    content: { paddingHorizontal: space.md, paddingBottom: space.xxl },
+    monthRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: space.xs },
+    month: { ...t.h3, color: colors.textDark },
+    sub: { ...t.caption, color: colors.textMedium },
+    body: { ...t.body, color: colors.textMedium },
+    week: { flexDirection: 'row' },
+    weekDay: { flex: 1, textAlign: 'center', ...t.caption, color: colors.muted },
+    grid: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 4 },
+    cell: { width: `${100 / 7}%`, alignItems: 'center', paddingVertical: 4, minHeight: 52 },
+    day: { width: 36, height: 36, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
+    dayToday: { borderWidth: 2, borderColor: colors.green },
+    daySel: { backgroundColor: colors.primary, borderColor: colors.primary },
+    dayNum: { fontFamily: fonts.medium, fontSize: 14, color: colors.textDark },
+    dayNumSel: { color: colors.onPrimary },
+    marks: { flexDirection: 'row', alignItems: 'center', gap: 3, height: 6, marginTop: 2 },
+    spendMark: { width: 14, height: 4, borderRadius: 2, backgroundColor: 'transparent' },
+    dueDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: colors.statusTight },
+    totalRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: space.sm, paddingHorizontal: 4 },
   });
 }

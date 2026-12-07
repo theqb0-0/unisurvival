@@ -15,3 +15,4 @@ export { Runway } from './runway';
 export { Sheet } from './sheet';
 export { Field } from './field';
 export { Segmented } from './segmented';
+export { DealCard } from './deal-card';

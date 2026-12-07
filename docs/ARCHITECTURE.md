@@ -19,8 +19,8 @@ src/
     _layout.tsx            Root layout: fonts, ThemeProvider, stack routes for tabs + tasks + calendar + grocery
     index.tsx              Session gate: session -> /(tabs), else /onboarding/splash
     dev/kit.tsx            Design kit preview (dev builds or DEV_MOCK only)
-    tasks/index.tsx        Money tasks: list, add, tick done (open / done)
-    calendar/index.tsx     Money calendar: month grid fed by money_tasks
+    tasks/index.tsx        Plans (money_tasks): coming up / done, add with date chips, tick, hold to delete
+    calendar/index.tsx     Month view: spending colour per day, due dots, day detail; ?day=YYYY-MM-DD from the runway
     grocery/
       shopping.tsx         My list + Shop mode (trolley total, free after this, Done logs one Food expense, offers pantry)
       pantry.tsx           Portions left, days left, Used / finished, recently finished, add with suggested portions
@@ -35,7 +35,7 @@ src/
       splash.tsx  problem.tsx  signup.tsx  signin.tsx  verify.tsx  setup.tsx
   components/
     ui/                    Design kit: Hero, Runway, Amount, Card, ListRow, Chip, Pill, QuickAction, Sheet, Button, Header, IconTile, Bar, Logo
-    primary-button.tsx  screen-header.tsx  onboarding-header.tsx  Older shared pieces; replace with ui/ as screens are rebuilt
+    primary-button.tsx  onboarding-header.tsx  Older shared pieces still used by onboarding
     otp-input.tsx          OTP: hidden TextInput + 6 boxes
     snackbar.tsx           Micro-toast; optional bottom offset to clear the tab bar
     log-sheet.tsx          LogSheetProvider + useLogSheet(): openLog({ category? }) from anywhere, version bumps after each save
@@ -52,6 +52,8 @@ src/
     recap.ts               Payday recap (last cycle) and first-run welcome flags
     greeting.ts            Greeting language (en, xh, zu, st, af), stored on the phone
     learn.ts               Learn library guides (education only, no product advice)
+    deals.ts               loadDeals(placement): partner deals, empty and silent when none
+    links.ts               Public URLs (privacy policy, account deletion page, support email); empty until live
     cycle.ts               Pay cycle maths: payCycle(payday), dayInCycle, pace (On track / Tight week / Go slow)
     categories.ts          Category list (stored label, key, Lucide icon), categoryFor()
   theme/
@@ -65,11 +67,15 @@ supabase/migrations/
   20261120_ai_usage.sql ai_usage daily cap table + read-only RLS (apply if missing)
   20261207_debit_orders.sql debit_orders table + RLS (apply; Money shows a notice until then)
   20261207_grocery_v1.sql pantry portions columns, pantry_usage, profiles.meals_per_day, meal_ideas + 20 seeded meals (apply)
+  20261207_deals.sql     deals table, read-only to signed-in users, rows added in the dashboard (apply)
 supabase/functions/
   parse-receipt/index.ts JWT, scrub, cap 15/day, Gemini JSON parse (deploy separately)
+  delete-account/index.ts Deletes the caller's rows in every table, then their login (deploy separately)
 docs/
   auth-resume.md           OTP test checklist when connectivity allows
-  EAS-PLAY-CHECKLIST.md
+  EAS-PLAY-CHECKLIST.md  Play Console, EAS (eas.json is in the repo) and closed-test steps
+  PRIVACY-POLICY.md      POPIA privacy policy draft (fill the bracketed items, then publish)
+  PLAY-DATA-SAFETY.md    Answers for the Play data safety and data deletion forms
 ```
 
 ## Theme pattern
@@ -91,6 +97,7 @@ Screens use `const { colors, cats } = useTheme()` and `useMemo(() => createStyle
 - pantry_usage: id, user_id, pantry_item_id, portions_used, created_at
 - meal_ideas: id, name, slot, needs jsonb, est_cost, steps (read-only to signed-in users)
 - profiles (adds): meals_per_day
+- deals: id, partner, title, body, placement (food | shopping | money | data), url, starts_at, ends_at, active
 
 Extend `pantry` rather than creating a second pantry table.
 
@@ -133,19 +140,20 @@ New: Splash -> Problem -> Signup (name + email, OTP) -> Verify -> Setup only if 
 
 - Money, Food (grocery v1 + Shop mode), Me, payday recap, first-run welcome, greeting language, Learn library, Outlast splash (branch `feature/nav-home`)
 
+- Plans and calendar rebuilt (calendar is the runway's day view), Partner deal slots, eas.json, in-app account deletion + delete-account function, privacy policy and data safety drafts
+
 ## Open
 - **Problem screen:** fill `STAT_SOURCE` with where the 59% figure comes from
-- **Brand text:** in-app copy still says UniSurvival (onboarding splash, Home title, Profile Pro card); change as each screen is rebuilt
-- **Supabase:** run `20261207_debit_orders.sql` and `20261207_grocery_v1.sql` (screens show a notice until then)
-- **Old-style screens:** tasks and calendar still use the older look; rebuild on the kit
+- **Supabase:** run `20261207_debit_orders.sql`, `20261207_grocery_v1.sql` and `20261207_deals.sql`; deploy `delete-account`
+- **Links:** publish the privacy policy and fill `src/lib/links.ts` (privacy URL, deletion page, support email)
+- **Old-style screens:** onboarding (problem, signup, signin, verify, setup) still use the older look
 - **Food phase 2:** swap modelled burn for measured rate once pantry_usage has 4+ days
 - **Log sheet on Android:** check the keyboard does not cover the Log button inside the sheet
-- **Runway tap:** opens the month calendar; a day view is still to come
 - **Auth:** OTP email end-to-end verification on device (see `docs/auth-resume.md`; UX ready, confirm on device)
 - **Supabase:** Apply `money_tasks`, `shopping_pantry_rls`, and `20261120_ai_usage` migrations on the live project if not already run; deploy `parse-receipt` and set `GEMINI_API_KEY` secret
-- **Dead ends / stubs:** Receipt scan (toast only), Notifications and Categories rows labeled "Soon" (no push system yet)
+- **Receipt scan:** hidden; needs a photo picker package (ask first) plus the review screen
 - **setup.tsx:** signed-out path redirects to signin; budget duplicate insert on returning setup not yet upserted
-- **Snackbar:** Replace remaining `Alert.alert` usage app-wide (setup, verify, debts modals, etc.)
+- **Onboarding errors:** setup and verify still show some errors inline only; check them when onboarding is restyled
 - **iOS icon:** `assets/expo.icon` is still the Expo template (iOS deferred)
 
 ## Planned features (in order)

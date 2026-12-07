@@ -5,7 +5,8 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLogSheet } from '../../components/log-sheet';
 import { Snackbar } from '../../components/snackbar';
-import { Amount, Button, Card, Chip, Field, Header, IconButton, Segmented, Sheet } from '../../components/ui';
+import { Amount, Button, Card, Chip, DealCard, Field, Header, IconButton, Segmented, Sheet } from '../../components/ui';
+import { Deal, loadDeals } from '../../lib/deals';
 import { isMissingTable } from '../../lib/debit-orders';
 import { DEV_MOCK } from '../../lib/dev';
 import { loadFood, ShoppingItem } from '../../lib/food-data';
@@ -39,6 +40,7 @@ export default function ShoppingScreen() {
   const [finishing, setFinishing] = useState(false);
   const [pantryOffer, setPantryOffer] = useState<ToPantry[] | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [deals, setDeals] = useState<Deal[]>([]);
 
   const load = useCallback(async () => {
     const [food, money] = await Promise.all([loadFood(), loadMoney()]);
@@ -49,6 +51,9 @@ export default function ShoppingScreen() {
     if (food.errors.length) setToast(food.errors[0]);
     setItems(food.shopping);
     if (money.profile) setFree(summarise(money).free);
+    const dl = await loadDeals('shopping');
+    if (dl.error) console.warn('deals', dl.error);
+    setDeals(dl.deals);
   }, [router]);
 
   useFocusEffect(
@@ -279,6 +284,11 @@ export default function ShoppingScreen() {
             onPress={() => openLog({ category: 'Food' })}
           />
         ) : null}
+        {deals.map(d => (
+          <View key={d.id} style={{ marginTop: space.md }}>
+            <DealCard deal={d} onError={setToast} />
+          </View>
+        ))}
       </ScrollView>
 
       {mode === 'shop' ? (

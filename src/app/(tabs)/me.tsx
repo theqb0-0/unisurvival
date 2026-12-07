@@ -1,8 +1,8 @@
 import Constants from 'expo-constants';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { BookOpen, CalendarDays, Languages, LogOut, Moon, Sparkles, Wallet } from 'lucide-react-native';
+import { BookOpen, CalendarDays, Languages, LogOut, Moon, ShieldCheck, Sparkles, Trash2, Wallet } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Snackbar } from '../../components/snackbar';
 import { Button, Card, Chip, Field, Header, LogoMark, ListRow, Pill, SectionHeader, Sheet } from '../../components/ui';
@@ -10,6 +10,7 @@ import { DEV_MOCK } from '../../lib/dev';
 import { formatRand, ordinal, parseRand } from '../../lib/format';
 import { getGreetingLang, GREETING_LANGS, GreetingLang, setGreetingLang } from '../../lib/greeting';
 import { Guide, GUIDES } from '../../lib/learn';
+import { PRIVACY_URL } from '../../lib/links';
 import { supabase } from '../../lib/supabase';
 import type { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
@@ -28,6 +29,7 @@ export default function MeScreen() {
   const [editing, setEditing] = useState(false);
   const [reading, setReading] = useState<Guide | null>(null);
   const [signingOut, setSigningOut] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -188,6 +190,29 @@ export default function MeScreen() {
           </Text>
         </Card>
 
+        <SectionHeader title="Privacy and your data" />
+        <Card padding="none">
+          {PRIVACY_URL ? (
+            <ListRow
+              title="Privacy policy"
+              subtitle="What we keep and why"
+              Icon={ShieldCheck}
+              tone="social"
+              chevron
+              onPress={() => Linking.openURL(PRIVACY_URL).catch(() => setToast("Couldn't open the policy."))}
+            />
+          ) : null}
+          <ListRow
+            title="Delete my account"
+            subtitle="Removes your login and everything you saved"
+            Icon={Trash2}
+            tone="other"
+            chevron
+            onPress={() => setDeleting(true)}
+            divider={false}
+          />
+        </Card>
+
         <Button
           label="Sign out"
           icon={LogOut}
@@ -236,8 +261,60 @@ export default function MeScreen() {
       >
         <Text style={styles.body}>Your numbers stay saved. Sign back in with your email any time.</Text>
       </Sheet>
+      <DeleteAccountSheet
+        visible={deleting}
+        onClose={() => setDeleting(false)}
+        onDeleted={() => {
+          setDeleting(false);
+          router.replace('/onboarding/splash');
+        }}
+      />
       <Snackbar message={toast} onDismiss={() => setToast(null)} bottom={110} />
     </SafeAreaView>
+  );
+}
+
+function DeleteAccountSheet({ visible, onClose, onDeleted }: { visible: boolean; onClose: () => void; onDeleted: () => void }) {
+  const { colors } = useTheme();
+  const [confirm, setConfirm] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const ready = confirm.trim().toUpperCase() === 'DELETE';
+
+  const run = async () => {
+    if (!ready) return;
+    setBusy(true);
+    setError(null);
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) {
+      setBusy(false);
+      if (DEV_MOCK) return onDeleted();
+      return setError('You are not signed in.');
+    }
+    const { error: err } = await supabase.functions.invoke('delete-account', { method: 'POST' });
+    if (err) {
+      setBusy(false);
+      return setError(`Couldn't delete your account. ${err.message}`);
+    }
+    await supabase.auth.signOut();
+    setBusy(false);
+    setConfirm('');
+    onDeleted();
+  };
+
+  return (
+    <Sheet
+      visible={visible}
+      onClose={onClose}
+      title="Delete my account?"
+      footer={<Button label="Delete everything" block disabled={!ready} loading={busy} onPress={run} />}
+    >
+      <Text style={{ ...t.body, color: colors.textMedium }}>
+        This removes your login and everything you saved in Outlast: spending, debts, plans, debit orders, pantry and
+        shopping list. It can't be undone. Settings kept on this phone, like dark mode, stay until you uninstall.
+      </Text>
+      <Field label="Type DELETE to confirm" value={confirm} onChangeText={setConfirm} autoCapitalize="characters" error={error} />
+    </Sheet>
   );
 }
 

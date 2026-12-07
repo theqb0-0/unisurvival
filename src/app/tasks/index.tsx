@@ -1,435 +1,286 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
+import { Check, Plus } from 'lucide-react-native';
 import { useCallback, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  Modal,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Snackbar } from '../../components/snackbar';
+import { Amount, Button, Card, Chip, Field, Header, IconButton, Pill, Segmented, Sheet } from '../../components/ui';
+import { isoDate, parseLocal } from '../../lib/cycle';
 import { DEV_MOCK } from '../../lib/dev';
-import {
-  formatDueLabel,
-  mockMoneyTasks,
-  MoneyTask,
-  MoneyTaskType,
-  TASK_TYPES,
-} from '../../lib/money-tasks';
-import { ScreenHeader, HeaderAction } from '../../components/screen-header';
-import { PrimaryButton } from '../../components/primary-button';
-import { formatRand, formatShortDate } from '../../lib/format';
+import { formatRand, formatShortDate, parseRand } from '../../lib/format';
+import { mockMoneyTasks, MoneyTask, MoneyTaskType, TASK_TYPES } from '../../lib/money-tasks';
 import { supabase } from '../../lib/supabase';
-import { ThemeColors } from '../../theme/colors';
+import type { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
+import { space, type as t } from '../../theme/tokens';
 
-function todayIso() {
-  return new Date().toISOString().slice(0, 10);
+const VERB: Record<MoneyTaskType, string> = { pay: 'Pay by', save: 'Save by', plan: 'Plan for' };
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+/** The next 30 days as chips: Today, Tomorrow, then "Fri 11". */
+function nextDays(n = 30) {
+  const out: { iso: string; label: string }[] = [];
+  const now = new Date();
+  for (let i = 0; i < n; i++) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
+    out.push({ iso: isoDate(d), label: i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : `${DAYS[d.getDay()]} ${d.getDate()}` });
+  }
+  return out;
 }
 
-export default function MoneyTasksScreen() {
+export default function PlansScreen() {
   const router = useRouter();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [tasks, setTasks] = useState<MoneyTask[]>([]);
   const [loading, setLoading] = useState(true);
-  const [modalOpen, setModalOpen] = useState(false);
-  const [title, setTitle] = useState('');
-  const [amount, setAmount] = useState('');
-  const [dueDate, setDueDate] = useState(todayIso());
-  const [type, setType] = useState<MoneyTaskType>('plan');
-  const [saving, setSaving] = useState(false);
+  const [view, setView] = useState<'open' | 'done'>('open');
+  const [adding, setAdding] = useState(false);
+  const [removing, setRemoving] = useState<MoneyTask | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
-  const loadTasks = async () => {
-    setLoading(true);
+  const load = useCallback(async () => {
     const { data: { user } } = await supabase.auth.getUser();
-
     if (!user) {
       if (!DEV_MOCK) {
-        setLoading(false);
         router.replace('/onboarding/splash');
         return;
       }
-      setTasks(mockMoneyTasks);
-      setLoading(false);
+      setTasks(prev => (prev.length ? prev : mockMoneyTasks));
       return;
     }
-
     const { data, error } = await supabase
       .from('money_tasks')
-      .select('*')
+      .select('id, title, amount, due_date, type, status, note')
       .eq('user_id', user.id)
       .order('due_date', { ascending: true });
+    if (error) setToast(`Couldn't load your plans. ${error.message}`);
+    else setTasks((data as MoneyTask[]) || []);
+  }, [router]);
 
-    if (error) {
-      setToast(error.message);
-      setTasks([]);
-    } else {
-      setTasks((data as MoneyTask[]) || []);
-    }
-    setLoading(false);
-  };
+  useFocusEffect(
+    useCallback(() => {
+      load().finally(() => setLoading(false));
+    }, [load]),
+  );
 
-  useFocusEffect(useCallback(() => { loadTasks(); }, []));
-
-  const openTasks = tasks.filter(t => t.status === 'open');
-  const doneTasks = tasks.filter(t => t.status === 'done');
-
-  const toggleDone = async (task: MoneyTask) => {
+  const toggle = async (task: MoneyTask) => {
     const next = task.status === 'open' ? 'done' : 'open';
+    const apply = () => setTasks(prev => prev.map(x => (x.id === task.id ? { ...x, status: next } : x)));
     const { data: { user } } = await supabase.auth.getUser();
-
     if (!user) {
-      if (DEV_MOCK) {
-        setTasks(prev => prev.map(t => t.id === task.id ? { ...t, status: next } : t));
-      }
+      if (DEV_MOCK) apply();
       return;
     }
-
     const { error } = await supabase
       .from('money_tasks')
       .update({ status: next, updated_at: new Date().toISOString() })
       .eq('id', task.id);
-
-    if (error) {
-      setToast(error.message);
-      return;
-    }
-    loadTasks();
+    if (error) return setToast(`Couldn't update that. ${error.message}`);
+    apply();
+    if (next === 'done') setToast(`${task.title}: done.`);
   };
 
-  const resetForm = () => {
-    setTitle('');
-    setAmount('');
-    setDueDate(todayIso());
-    setType('plan');
-    setModalOpen(false);
-  };
-
-  const handleCreate = async () => {
-    if (!title.trim()) {
-      setToast('Add a title for this task.');
-      return;
-    }
-
-    setSaving(true);
+  const remove = async () => {
+    if (!removing) return;
     const { data: { user } } = await supabase.auth.getUser();
-    const parsedAmount = amount.trim() ? parseFloat(amount) : null;
-
-    if (!user) {
-      if (DEV_MOCK) {
-        setTasks(prev => [...prev, {
-          id: Date.now().toString(),
-          title: title.trim(),
-          amount: parsedAmount,
-          due_date: dueDate,
-          type,
-          status: 'open',
-        }]);
-      }
-      setSaving(false);
-      resetForm();
-      setToast('Task added.');
-      return;
+    if (user) {
+      const { error } = await supabase.from('money_tasks').delete().eq('id', removing.id);
+      if (error) return setToast(`Couldn't delete that. ${error.message}`);
     }
-
-    const { error } = await supabase.from('money_tasks').insert({
-      user_id: user.id,
-      title: title.trim(),
-      amount: parsedAmount,
-      due_date: dueDate,
-      type,
-      status: 'open',
-    });
-
-    setSaving(false);
-    if (error) {
-      setToast(error.message);
-      return;
-    }
-    resetForm();
-    setToast('Task added.');
-    loadTasks();
+    setTasks(prev => prev.filter(x => x.id !== removing.id));
+    setToast(`${removing.title} deleted.`);
+    setRemoving(null);
   };
-
-  const renderTask = (task: MoneyTask, showBorder: boolean) => (
-    <View key={task.id} style={[styles.taskRow, !showBorder && { borderBottomWidth: 0 }]}>
-      <TouchableOpacity onPress={() => toggleDone(task)} hitSlop={8}>
-        <Ionicons
-          name={task.status === 'done' ? 'checkmark-circle' : 'ellipse-outline'}
-          size={22}
-          color={task.status === 'done' ? colors.green : colors.muted}
-        />
-      </TouchableOpacity>
-      <View style={styles.taskInfo}>
-        <Text style={[styles.taskTitle, task.status === 'done' && styles.taskDone]}>
-          {task.title}
-        </Text>
-        <Text style={styles.taskMeta}>
-          {task.type === 'save' ? 'Save' : task.type === 'pay' ? 'Pay' : task.type.charAt(0).toUpperCase() + task.type.slice(1)} by {formatDueLabel(task.due_date)}
-        </Text>
-      </View>
-      {task.amount != null && (
-        <Text style={styles.taskAmount}>{formatRand(task.amount)}</Text>
-      )}
-    </View>
-  );
 
   if (loading) {
     return (
-      <SafeAreaView style={styles.container}>
-        <ActivityIndicator style={{ flex: 1 }} color={colors.green} />
+      <SafeAreaView style={[styles.safe, styles.center]}>
+        <ActivityIndicator color={colors.green} />
       </SafeAreaView>
     );
   }
 
+  const today = isoDate(new Date());
+  const shown = tasks.filter(x => x.status === view);
+
   return (
-    <SafeAreaView style={styles.container}>
-      <ScreenHeader
-        title="Money tasks"
-        right={<HeaderAction label="New task" icon="add" onPress={() => setModalOpen(true)} />}
-      />
-
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 32 }}>
-        <Text style={styles.lead}>
-          Payments, savings, and plans with a due date. Done tasks stay for your records.
-        </Text>
-
-        <Text style={styles.sectionLabel}>Open</Text>
-        <View style={styles.card}>
-          {openTasks.length === 0 ? (
-            <Text style={styles.empty}>No open tasks. Tap + to add one.</Text>
-          ) : (
-            openTasks.map((t, i) => renderTask(t, i < openTasks.length - 1))
-          )}
+    <SafeAreaView style={styles.safe} edges={['top']}>
+      <Header back eyebrow="Money" title="Plans" right={<IconButton Icon={Plus} label="Add a plan" onPress={() => setAdding(true)} />} />
+      <ScrollView contentContainerStyle={styles.content}>
+        <Text style={styles.body}>Payments and savings with a date. They show on your runway and come off what's safe to spend.</Text>
+        <View style={{ marginTop: space.md }}>
+          <Segmented
+            value={view}
+            onChange={setView}
+            options={[
+              { value: 'open', label: `Coming up (${tasks.filter(x => x.status === 'open').length})` },
+              { value: 'done', label: 'Done' },
+            ]}
+          />
         </View>
 
-        {doneTasks.length > 0 && (
-          <>
-            <Text style={styles.sectionLabel}>Done</Text>
-            <View style={styles.card}>
-              {doneTasks.map((t, i) => renderTask(t, i < doneTasks.length - 1))}
-            </View>
-          </>
+        {shown.length === 0 ? (
+          <Card style={{ marginTop: space.md }}>
+            <Text style={styles.body}>
+              {view === 'open' ? 'Nothing planned. Add a payment, a saving goal or a plan.' : 'Finished plans land here.'}
+            </Text>
+            {view === 'open' ? (
+              <Button label="Add a plan" icon={Plus} size="sm" style={{ marginTop: space.sm }} onPress={() => setAdding(true)} />
+            ) : null}
+          </Card>
+        ) : (
+          <Card padding="none" style={{ marginTop: space.md }}>
+            {shown.map((task, i) => {
+              const done = task.status === 'done';
+              const overdue = !done && task.due_date < today;
+              return (
+                <Pressable
+                  key={task.id}
+                  onLongPress={() => setRemoving(task)}
+                  accessibilityHint="Hold to delete"
+                  style={({ pressed }) => [styles.row, i < shown.length - 1 && styles.divider, pressed && { backgroundColor: colors.cardRaised }]}
+                >
+                  <Pressable
+                    onPress={() => toggle(task)}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: done }}
+                    accessibilityLabel={`${task.title}, ${done ? 'done' : 'not done'}`}
+                    hitSlop={10}
+                    style={[styles.check, done && styles.checkOn]}
+                  >
+                    {done ? <Check size={16} color={colors.onLime} strokeWidth={3} /> : null}
+                  </Pressable>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <View style={styles.titleRow}>
+                      <Text style={[styles.title, done && styles.titleDone]} numberOfLines={1}>
+                        {task.title}
+                      </Text>
+                      {overdue ? <Pill label="Overdue" tone="tight" /> : null}
+                    </View>
+                    <Text style={styles.sub}>
+                      {VERB[task.type] ?? 'For'} {formatShortDate(task.due_date)}
+                    </Text>
+                  </View>
+                  {task.amount != null ? <Amount value={task.amount} size="md" tone={done ? 'muted' : 'default'} /> : null}
+                </Pressable>
+              );
+            })}
+          </Card>
         )}
+        <Text style={[styles.sub, { marginTop: space.sm }]}>Hold a plan to delete it.</Text>
       </ScrollView>
 
-      <Modal visible={modalOpen} animationType="slide" transparent onRequestClose={resetForm}>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalSheet}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>New money task</Text>
-              <TouchableOpacity onPress={resetForm}>
-                <Ionicons name="close" size={22} color={colors.grey} />
-              </TouchableOpacity>
-            </View>
-
-            <Text style={styles.fieldLabel}>Title</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="Zintle's birthday"
-              placeholderTextColor={colors.muted}
-              value={title}
-              onChangeText={setTitle}
-            />
-
-            <Text style={styles.fieldLabel}>Amount (optional)</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="600"
-              placeholderTextColor={colors.muted}
-              keyboardType="numeric"
-              value={amount}
-              onChangeText={setAmount}
-            />
-
-            <Text style={styles.fieldLabel}>Due date (YYYY-MM-DD)</Text>
-            <TextInput
-              style={styles.input}
-              placeholder={todayIso()}
-              placeholderTextColor={colors.muted}
-              value={dueDate}
-              onChangeText={setDueDate}
-            />
-
-            <Text style={styles.fieldLabel}>Type</Text>
-            <View style={styles.typeRow}>
-              {TASK_TYPES.map(opt => (
-                <TouchableOpacity
-                  key={opt.value}
-                  style={[styles.typeChip, type === opt.value && styles.typeChipActive]}
-                  onPress={() => setType(opt.value)}
-                >
-                  <Text style={[styles.typeChipText, type === opt.value && styles.typeChipTextActive]}>
-                    {opt.label}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-
-            <PrimaryButton label="Save task" onPress={handleCreate} loading={saving} style={{ marginTop: 24 }} />
-          </View>
-        </View>
-      </Modal>
-
+      <AddPlanSheet
+        visible={adding}
+        onClose={() => setAdding(false)}
+        onSaved={(task, mock) => {
+          setAdding(false);
+          setToast(`${task.title} planned for ${formatShortDate(task.due_date)}.`);
+          if (mock) setTasks(prev => [...prev, task].sort((a, b) => a.due_date.localeCompare(b.due_date)));
+          else load();
+        }}
+      />
+      <Sheet
+        visible={!!removing}
+        onClose={() => setRemoving(null)}
+        title="Delete this plan?"
+        footer={<Button label="Delete" block onPress={remove} />}
+      >
+        <Text style={styles.body}>
+          {removing ? `${removing.title}${removing.amount != null ? `, ${formatRand(removing.amount)}` : ''}. This can't be undone.` : ''}
+        </Text>
+      </Sheet>
       <Snackbar message={toast} onDismiss={() => setToast(null)} />
     </SafeAreaView>
   );
 }
 
+function AddPlanSheet({
+  visible,
+  onClose,
+  onSaved,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  onSaved: (task: MoneyTask, mock: boolean) => void;
+}) {
+  const { colors } = useTheme();
+  const [type, setType] = useState<MoneyTaskType>('pay');
+  const [title, setTitle] = useState('');
+  const [amount, setAmount] = useState('');
+  const [due, setDue] = useState(isoDate(new Date()));
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const days = useMemo(() => nextDays(), []);
+
+  const save = async () => {
+    const value = amount.trim() ? parseRand(amount) : null;
+    if (!title.trim()) return setError('Give it a name.');
+    if (value !== null && (!Number.isFinite(value) || value <= 0)) return setError('Amount must be more than R0.');
+    if (!parseLocal(due)) return setError('Pick a day.');
+    setError(null);
+    setSaving(true);
+    const row = { title: title.trim(), amount: value, due_date: due, type, status: 'open' as const };
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) {
+      setSaving(false);
+      if (!DEV_MOCK) return setError('Sign in to save plans.');
+      onSaved({ id: String(Date.now()), ...row }, true);
+    } else {
+      const { error: err } = await supabase.from('money_tasks').insert({ ...row, user_id: user.id });
+      setSaving(false);
+      if (err) return setError(`Couldn't save. ${err.message}`);
+      onSaved({ id: 'new', ...row }, false);
+    }
+    setTitle('');
+    setAmount('');
+    setDue(isoDate(new Date()));
+  };
+
+  return (
+    <Sheet visible={visible} onClose={onClose} title="Add a plan" footer={<Button label="Save" block loading={saving} onPress={save} />}>
+      <Segmented value={type} onChange={setType} options={TASK_TYPES} />
+      <Field
+        label={type === 'pay' ? 'Who or what' : type === 'save' ? 'Saving for' : 'What'}
+        value={title}
+        onChangeText={setTitle}
+        placeholder={type === 'pay' ? 'Like Pay Nandi back' : type === 'save' ? "Like Zintle's birthday" : 'Like textbook deposit'}
+        maxLength={50}
+      />
+      <Field label="Amount" money value={amount} onChangeText={setAmount} placeholder="Optional" maxLength={9} />
+      <Text style={{ ...t.label, color: colors.textDark, marginTop: space.sm, marginBottom: 6 }}>When</Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.xs }} keyboardShouldPersistTaps="handled">
+        {days.map(d => (
+          <Chip key={d.iso} label={d.label} role="radio" selected={due === d.iso} onPress={() => setDue(d.iso)} />
+        ))}
+      </ScrollView>
+      {error ? <Text style={{ ...t.caption, color: colors.danger, marginTop: space.sm }}>{error}</Text> : null}
+    </Sheet>
+  );
+}
+
 function createStyles(colors: ThemeColors) {
   return StyleSheet.create({
-    container: { flex: 1, backgroundColor: colors.canvas },
-    header: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      paddingHorizontal: 16,
-      paddingTop: 8,
-      paddingBottom: 8,
-    },
-    headerTitle: {
-      fontSize: 18,
-      fontFamily: 'Roboto_700Bold',
-      color: colors.textDark,
-    },
-    lead: {
-      fontSize: 13,
-      fontFamily: 'Roboto_400Regular',
-      color: colors.grey,
-      paddingHorizontal: 16,
-      marginBottom: 16,
-      lineHeight: 20,
-    },
-    sectionLabel: {
-      fontSize: 13,
-      fontFamily: 'Roboto_700Bold',
-      color: colors.textDark,
-      paddingHorizontal: 16,
-      marginBottom: 8,
-      marginTop: 8,
-    },
-    card: {
-      marginHorizontal: 16,
-      backgroundColor: colors.card,
-      borderRadius: 16,
-      borderWidth: 1,
-      borderColor: colors.border,
-      paddingHorizontal: 16,
-    },
-    taskRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 12,
-      paddingVertical: 14,
-      borderBottomWidth: 1,
-      borderBottomColor: colors.hairline,
-    },
-    taskInfo: { flex: 1 },
-    taskTitle: {
-      fontSize: 14,
-      fontFamily: 'Roboto_500Medium',
-      color: colors.textDark,
-    },
-    taskDone: {
-      textDecorationLine: 'line-through',
-      color: colors.muted,
-    },
-    taskMeta: {
-      fontSize: 12,
-      fontFamily: 'Roboto_400Regular',
-      color: colors.grey,
-      marginTop: 2,
-    },
-    taskAmount: {
-      fontSize: 13,
-      fontFamily: 'Roboto_700Bold',
-      color: colors.textDark,
-    },
-    empty: {
-      fontSize: 13,
-      fontFamily: 'Roboto_400Regular',
-      color: colors.muted,
-      textAlign: 'center',
-      paddingVertical: 24,
-    },
-    modalOverlay: {
-      flex: 1,
-      backgroundColor: colors.overlay,
-      justifyContent: 'flex-end',
-    },
-    modalSheet: {
-      backgroundColor: colors.card,
-      borderTopLeftRadius: 24,
-      borderTopRightRadius: 24,
-      padding: 24,
-      paddingBottom: 40,
-    },
-    modalHeader: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'center',
-      marginBottom: 16,
-    },
-    modalTitle: {
-      fontSize: 18,
-      fontFamily: 'Roboto_700Bold',
-      color: colors.textDark,
-    },
-    fieldLabel: {
-      fontSize: 12,
-      fontFamily: 'Roboto_400Regular',
-      color: colors.grey,
-      marginTop: 12,
-      marginBottom: 6,
-    },
-    input: {
-      fontSize: 15,
-      fontFamily: 'Roboto_400Regular',
-      color: colors.textDark,
-      borderBottomWidth: 1,
-      borderBottomColor: colors.softGreen,
-      paddingVertical: 10,
-    },
-    typeRow: { flexDirection: 'row', gap: 8, marginTop: 4 },
-    typeChip: {
-      flex: 1,
-      paddingVertical: 10,
-      borderRadius: 10,
-      borderWidth: 1,
-      borderColor: colors.border,
-      alignItems: 'center',
-    },
-    typeChipActive: {
-      backgroundColor: colors.tint,
-      borderColor: colors.green,
-    },
-    typeChipText: {
-      fontSize: 12,
-      fontFamily: 'Roboto_400Regular',
-      color: colors.muted,
-    },
-    typeChipTextActive: {
-      color: colors.greenText,
-      fontFamily: 'Roboto_500Medium',
-    },
-    saveBtn: {
-      backgroundColor: colors.green,
+    safe: { flex: 1, backgroundColor: colors.canvas },
+    center: { alignItems: 'center', justifyContent: 'center' },
+    content: { paddingHorizontal: space.md, paddingBottom: space.xxl },
+    body: { ...t.body, color: colors.textMedium },
+    row: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.md, minHeight: 64, paddingVertical: space.xs },
+    divider: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.hairline },
+    check: {
+      width: 28,
+      height: 28,
       borderRadius: 14,
-      paddingVertical: 16,
+      borderWidth: 2,
+      borderColor: colors.inputLine,
       alignItems: 'center',
-      marginTop: 24,
+      justifyContent: 'center',
     },
-    saveBtnText: {
-      fontSize: 15,
-      fontFamily: 'Roboto_700Bold',
-      color: colors.onAccent,
-    },
+    checkOn: { backgroundColor: colors.lime, borderColor: colors.lime },
+    titleRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
+    title: { ...t.bodyStrong, color: colors.textDark, flexShrink: 1 },
+    titleDone: { color: colors.textMedium, textDecorationLine: 'line-through' },
+    sub: { ...t.caption, color: colors.textMedium, marginTop: 2 },
   });
 }
