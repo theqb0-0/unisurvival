@@ -5,6 +5,7 @@ import {
   Roboto_700Bold,
   useFonts,
 } from '@expo-google-fonts/roboto';
+import { Sora_600SemiBold, Sora_700Bold, Sora_800ExtraBold } from '@expo-google-fonts/sora';
 import { Ionicons } from '@expo/vector-icons';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -19,6 +20,9 @@ export default function RootLayout() {
     Roboto_400Regular,
     Roboto_500Medium,
     Roboto_700Bold,
+    Sora_600SemiBold,
+    Sora_700Bold,
+    Sora_800ExtraBold,
     ...Ionicons.font,
   });
 
@@ -44,6 +48,7 @@ export default function RootLayout() {
         <Stack.Screen name="onboarding/signup" />
         <Stack.Screen name="onboarding/verify" />
         <Stack.Screen name="onboarding/setup" />
+        <Stack.Screen name="dev/kit" />
       </Stack>
     </ThemeProvider>
   );

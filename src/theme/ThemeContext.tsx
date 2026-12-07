@@ -1,7 +1,14 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { StatusBar } from 'expo-status-bar';
 import { createContext, ReactNode, useContext, useEffect, useState } from 'react';
-import { darkColors, lightColors, ThemeColors } from './colors';
+import {
+  CategoryColors,
+  darkCategories,
+  darkColors,
+  lightCategories,
+  lightColors,
+  ThemeColors,
+} from './colors';
 
 type Mode = 'light' | 'dark';
 const STORAGE_KEY = 'unisurvival_theme_mode';
@@ -9,6 +16,8 @@ const STORAGE_KEY = 'unisurvival_theme_mode';
 type ThemeContextValue = {
   mode: Mode;
   colors: ThemeColors;
+  /** Category colours for the current mode */
+  cats: CategoryColors;
   toggleTheme: () => void;
 };
 
@@ -34,11 +43,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   };
 
   const colors = mode === 'dark' ? darkColors : lightColors;
+  const cats = mode === 'dark' ? darkCategories : lightCategories;
 
   if (!ready) return null;
 
   return (
-    <ThemeContext.Provider value={{ mode, colors, toggleTheme }}>
+    <ThemeContext.Provider value={{ mode, colors, cats, toggleTheme }}>
       <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />
       {children}
     </ThemeContext.Provider>

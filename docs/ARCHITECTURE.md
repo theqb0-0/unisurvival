@@ -1,14 +1,15 @@
-# UniSurvival architecture
+# Outlast (formerly UniSurvival) architecture
 
-Last updated 20 Nov 2026. Update this file when something here stops being true.
+Last updated 7 Dec 2026. Update this file when something here stops being true.
 
 ## What the app is
-South African student money and life app. Tagline: "Make it last." Built solo by Kuhle Njongo. Android first (Play Store), iOS deferred to v1.5.
+Outlast, student edition first. South African money and life app for anyone living payday to payday. App ID `africa.outlast.app`. Tagline: "Make it last." Built solo by Kuhle Njongo. Android first (Play Store), iOS deferred to v1.5.
 
 ## Stack
 - Expo SDK 58, React Native, TypeScript, Expo Router (file-based routing)
 - Supabase: Postgres with row-level security, email OTP auth (6-digit code, custom SMTP via Resend)
-- Roboto font (300, 400, 500, 700), Ionicons
+- Roboto (300, 400, 500, 700) for reading, Sora (600, 700, 800) for numbers and headings
+- Icons: Lucide (`lucide-react-native` + `react-native-svg`) in new code; Ionicons in older screens until they are rebuilt
 - No payments yet (PayFast planned). Receipt parse AI via Edge Function `parse-receipt` (Gemini); more AI planned
 
 ## Folder map
@@ -17,6 +18,7 @@ src/
   app/
     _layout.tsx            Root layout: fonts, ThemeProvider, stack routes for tabs + tasks + calendar + grocery
     index.tsx              Session gate: session -> /(tabs), else /onboarding/splash
+    dev/kit.tsx            Design kit preview (dev builds or DEV_MOCK only)
     tasks/index.tsx        Money tasks: list, add, tick done (open / done)
     calendar/index.tsx     Money calendar: month grid fed by money_tasks
     grocery/
@@ -32,6 +34,8 @@ src/
     onboarding/
       splash.tsx  problem.tsx  signup.tsx  signin.tsx  verify.tsx  setup.tsx
   components/
+    ui/                    Design kit: Hero, Runway, Amount, Card, ListRow, Chip, Pill, QuickAction, Sheet, Button, Header, IconTile, Bar, Logo
+    primary-button.tsx  screen-header.tsx  onboarding-header.tsx  Older shared pieces; replace with ui/ as screens are rebuilt
     otp-input.tsx          OTP: hidden TextInput + 6 boxes
     snackbar.tsx           Micro-toast (Profile, Grocery, tasks/calendar; not app-wide yet)
   lib/
@@ -39,9 +43,12 @@ src/
     auth-helpers.ts        Email validation, auth error mapping, profileNeedsSetup
     dev.ts                 DEV_MOCK flag (EXPO_PUBLIC_DEV_MOCK)
     money-tasks.ts         Types, mocks, formatDueLabel
+    format.ts              formatRand, formatShortDate, ordinal
+    categories.ts          Category list (stored label, key, Lucide icon), categoryFor()
   theme/
-    colors.ts              lightColors + charcoal darkColors, ThemeColors type
-    ThemeContext.tsx       ThemeProvider, useTheme(), toggle in AsyncStorage
+    colors.ts              lightColors + charcoal darkColors, category colours (light + dark)
+    tokens.ts              fonts, type scale, amount sizes, spacing, radius, HIT
+    ThemeContext.tsx       ThemeProvider, useTheme() -> { mode, colors, cats, toggleTheme }
     useTheme.ts            Re-export
 supabase/migrations/
   20261110_money_tasks.sql money_tasks table + RLS (apply in Supabase if missing)
@@ -55,7 +62,7 @@ docs/
 ```
 
 ## Theme pattern
-Screens use `const { colors } = useTheme()` and `useMemo(() => createStyles(colors), [colors])`. Hex values live only in `src/theme/colors.ts`. **Default mode is light.** Dark mode is **charcoal** (`#121214` canvas), toggled in Profile and persisted. (Obsidian dark was tried and rolled back.)
+Screens use `const { colors, cats } = useTheme()` and `useMemo(() => createStyles(colors), [colors])`. Hex values live only in `src/theme/colors.ts`. **Default mode is light.** Dark mode is **charcoal** (`#121214` canvas), toggled in Profile and persisted. (Obsidian dark was tried and rolled back.)
 
 ## Database (Supabase, RLS on every table)
 - profiles: id (= auth user id), name, phone, allowance, payday, created_at
@@ -103,15 +110,19 @@ New: Splash -> Problem -> Signup (name + email, OTP) -> Verify -> Setup only if 
 
 - Design pass (Dec 2026, branch `design/system-pass`): Obsidian dark palette, one `PrimaryButton`, shared `OnboardingHeader` and `ScreenHeader`, `formatRand`/`formatShortDate` in `src/lib/format.ts`, blue removed, Log screen rebuilt (category first, phone keyboard, quick amounts, regulars), unfinished features hidden (receipt scan, Google sign-in, Notifications/Categories rows), 12pt minimum text, 44pt targets
 
+- Outlast brand: icon set, adaptive and themed icons, splash, wordmark in `assets/brand`; app name Outlast, package `africa.outlast.app`
+- Design kit (Dec 2026, branch `design/kit`): charcoal dark, category colours, Sora, Lucide, 14 components in `src/components/ui`, preview at `/dev/kit`
+
 ## Open
 - **Problem screen:** fill `STAT_SOURCE` with where the 59% figure comes from
-- **Brand:** splash still uses the placeholder U mark; add the real logo file to `assets/images` and point `app.json` splash back to it
+- **Brand text:** in-app copy still says UniSurvival (onboarding splash, Home title, Profile Pro card); change as each screen is rebuilt
+- **Rebuild order:** nav (Home, Money, + Log sheet, Food, Me), Home with runway, Money, Food, Me, first-run guidance
 - **Auth:** OTP email end-to-end verification on device (see `docs/auth-resume.md`; UX ready, confirm on device)
 - **Supabase:** Apply `money_tasks`, `shopping_pantry_rls`, and `20261120_ai_usage` migrations on the live project if not already run; deploy `parse-receipt` and set `GEMINI_API_KEY` secret
 - **Dead ends / stubs:** Receipt scan (toast only), Notifications and Categories rows labeled "Soon" (no push system yet)
 - **setup.tsx:** signed-out path redirects to signin; budget duplicate insert on returning setup not yet upserted
 - **Snackbar:** Replace remaining `Alert.alert` usage app-wide (Log, setup, verify, debts modals, etc.)
-- **Brand assets:** Referenced in `app.json` under `assets/images/` (icon, splash, adaptive icons); confirm files exist locally and in CI/EAS context
+- **iOS icon:** `assets/expo.icon` is still the Expo template (iOS deferred)
 
 ## Planned features (in order)
 1. Grocery shopping calculator: running total per item, balance left after each add, saves one Food expense on done
