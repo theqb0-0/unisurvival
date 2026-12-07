@@ -1,6 +1,6 @@
 # Google Play data safety answers (draft, 7 Dec 2026)
 
-Answers for Play Console, App content, Data safety. Based on what the app does today. Update when receipt scan ships (it adds Photos and sends receipt text to Google Gemini through the `parse-receipt` Edge Function).
+Answers for Play Console, App content, Data safety. Based on what the app does today, receipt scan included.
 
 ## Data collection and security
 - Does your app collect or share any of the required user data types? **Yes**
@@ -16,13 +16,14 @@ Answers for Play Console, App content, Data safety. Based on what the app does t
 | Financial info | Purchase history | Yes | No | Optional (user logs it) | App functionality (spending, runway) |
 | Financial info | Other financial info | Yes | No | Optional | App functionality (allowance, payday, debts, debit orders) |
 | App activity | Other user-generated content | Yes | No | Optional | App functionality (notes, plans, pantry, shopping list) |
+| Photos and videos | Photos | Yes (processed, not stored) | No | Optional | App functionality: receipt scan. Sent to Google Gemini as Outlast's service provider; not kept |
 
-Not collected: location, phone number, contacts, photos or videos (until receipt scan), audio, files, calendar, health, messages, web browsing, device IDs, crash logs, diagnostics.
+Not collected: location, phone number, contacts, videos, audio, files, calendar, health, messages, web browsing, device IDs, crash logs, diagnostics.
 
 "Shared" means sent to a third party for their own use. Supabase, Resend and Expo are service providers working for Outlast, so under Play's definition this is not sharing.
 
 ## Processing
-- Is data processed ephemerally? **No** (it is stored so the app works across days and phones).
+- Is data processed ephemerally? **No** for most data (stored so the app works across days and phones). **Yes** for receipt photos.
 - Can users choose whether data is collected? Name and email are required to have an account. Everything else is entered by the user.
 
 ## Data deletion questions

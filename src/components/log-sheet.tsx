@@ -1,4 +1,4 @@
-import { NotebookPen, Repeat } from 'lucide-react-native';
+import { NotebookPen, Repeat, ScanLine } from 'lucide-react-native';
 import {
   ComponentRef,
   createContext,
@@ -18,6 +18,7 @@ import { supabase } from '../lib/supabase';
 import { ThemeColors } from '../theme/colors';
 import { useTheme } from '../theme/ThemeContext';
 import { amountFont, fonts, radius, space, type as t } from '../theme/tokens';
+import { ReceiptScanSheet } from './receipt-scan-sheet';
 import { Snackbar } from './snackbar';
 import { Button, Chip, IconTile, Sheet } from './ui';
 
@@ -26,6 +27,8 @@ type OpenOptions = { category?: string };
 type LogSheetValue = {
   /** Open the Log sheet, optionally with a category picked. */
   openLog: (opts?: OpenOptions) => void;
+  /** Open receipt scan straight away. */
+  openScan: () => void;
   /** Goes up by one after every saved expense. Screens reload when it changes. */
   version: number;
 };
@@ -45,6 +48,7 @@ export function LogSheetProvider({ children }: { children: ReactNode }) {
   const [version, setVersion] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
   const [openCount, setOpenCount] = useState(0);
+  const [scanning, setScanning] = useState(false);
 
   const openLog = useCallback((opts?: OpenOptions) => {
     setInitial(opts?.category);
@@ -52,7 +56,20 @@ export function LogSheetProvider({ children }: { children: ReactNode }) {
     setVisible(true);
   }, []);
 
-  const value = useMemo(() => ({ openLog, version }), [openLog, version]);
+  const openScan = useCallback(() => setScanning(true), []);
+
+  /** Close one sheet, then open the other once it has slid away. */
+  const swap = (close: () => void, open: () => void) => {
+    close();
+    setTimeout(open, 320);
+  };
+
+  const saved = (label: string) => {
+    setVersion(v => v + 1);
+    setToast(`Logged ${label}.`);
+  };
+
+  const value = useMemo(() => ({ openLog, openScan, version }), [openLog, openScan, version]);
 
   return (
     <LogSheetContext.Provider value={value}>
@@ -62,10 +79,19 @@ export function LogSheetProvider({ children }: { children: ReactNode }) {
         visible={visible}
         initialCategory={initial}
         onClose={() => setVisible(false)}
+        onScan={() => swap(() => setVisible(false), () => setScanning(true))}
         onSaved={label => {
           setVisible(false);
-          setVersion(v => v + 1);
-          setToast(`Logged ${label}.`);
+          saved(label);
+        }}
+      />
+      <ReceiptScanSheet
+        visible={scanning}
+        onClose={() => setScanning(false)}
+        onManual={() => swap(() => setScanning(false), () => openLog({ category: 'Food' }))}
+        onSaved={label => {
+          setScanning(false);
+          saved(label);
         }}
       />
       <Snackbar message={toast} onDismiss={() => setToast(null)} bottom={110} />
@@ -103,10 +129,11 @@ type BodyProps = {
   visible: boolean;
   initialCategory?: string;
   onClose: () => void;
+  onScan: () => void;
   onSaved: (label: string) => void;
 };
 
-function LogSheetBody({ visible, initialCategory, onClose, onSaved }: BodyProps) {
+function LogSheetBody({ visible, initialCategory, onClose, onScan, onSaved }: BodyProps) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const amountRef = useRef<ComponentRef<typeof TextInput>>(null);
@@ -219,6 +246,7 @@ function LogSheetBody({ visible, initialCategory, onClose, onSaved }: BodyProps)
         </View>
       }
     >
+      <Button label="Scan a receipt instead" icon={ScanLine} variant="secondary" size="md" block onPress={onScan} />
       {regulars.length > 0 ? (
         <>
           <Text style={styles.label}>Your regulars</Text>

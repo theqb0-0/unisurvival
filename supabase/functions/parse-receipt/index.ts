@@ -4,6 +4,9 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 const GEMINI_MODEL = "gemini-2.5-flash";
 const DAILY_CAP = 15;
 const MAX_TEXT_LENGTH = 4000;
+/** Base64 length cap for a receipt photo (about 3 MB of image). The app downsizes before sending. */
+const MAX_IMAGE_B64 = 4_000_000;
+const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -146,7 +149,30 @@ ${scrubbedText}
 ---`;
 }
 
-async function callModel(prompt: string): Promise<string> {
+function buildImagePrompt(): string {
+  return `You read a photo of a South African till slip and return JSON only. No markdown, no commentary.
+
+Return exactly this JSON shape:
+{
+  "store": string,
+  "date": "YYYY-MM-DD",
+  "total": number,
+  "currency": "ZAR",
+  "items": [{ "name": string, "qty": number, "price": number }]
+}
+
+Rules:
+- store: retailer name from the slip
+- date: the slip's date in ISO form
+- total: grand total paid (not change, not cash tendered)
+- items: line items you can read; empty array if unclear
+- amounts in ZAR as numbers (no R symbol)
+- never output card numbers, account numbers, names, phone numbers or emails, even if they are on the slip`;
+}
+
+type ImagePart = { data: string; mimeType: string };
+
+async function callModel(prompt: string, image?: ImagePart): Promise<string> {
   const apiKey = Deno.env.get("GEMINI_API_KEY");
   if (!apiKey) {
     throw new Error("Model configuration missing");
@@ -159,7 +185,11 @@ async function callModel(prompt: string): Promise<string> {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      contents: [{ parts: [{ text: prompt }] }],
+      contents: [{
+        parts: image
+          ? [{ inline_data: { mime_type: image.mimeType, data: image.data } }, { text: prompt }]
+          : [{ text: prompt }],
+      }],
       generationConfig: {
         responseMimeType: "application/json",
         temperature: 0.1,
@@ -258,33 +288,46 @@ Deno.serve(async (req) => {
     return jsonResponse({ error: "Unauthorized" }, 401);
   }
 
-  let body: { text?: unknown };
+  let body: { text?: unknown; image?: unknown; mimeType?: unknown };
   try {
     body = await req.json();
   } catch {
     return jsonResponse({ error: "Invalid JSON body" }, 400);
   }
 
-  if (typeof body.text !== "string") {
-    return jsonResponse({ error: "text is required" }, 400);
-  }
-
-  if (body.text.length > MAX_TEXT_LENGTH) {
-    return jsonResponse(
-      { error: "text_too_long", message: "Receipt text is too long to parse." },
-      400,
-    );
-  }
-
-  const scrubbed = scrubSensitiveText(body.text);
-  if (!scrubbed.trim()) {
-    return jsonResponse(
-      {
-        error: "no_text",
-        message: "Couldn't read that one. Try better light, or enter it by hand.",
-      },
-      400,
-    );
+  // Either a photo ({ image: base64, mimeType }) or OCR text ({ text }).
+  let prompt: string;
+  let image: ImagePart | undefined;
+  if (typeof body.image === "string") {
+    const mimeType = typeof body.mimeType === "string" ? body.mimeType : "image/jpeg";
+    if (!IMAGE_TYPES.includes(mimeType)) {
+      return jsonResponse({ error: "bad_image", message: "Use a JPG or PNG photo." }, 400);
+    }
+    if (body.image.length > MAX_IMAGE_B64) {
+      return jsonResponse({ error: "image_too_big", message: "That photo is too big. Try again closer to the slip." }, 400);
+    }
+    image = { data: body.image, mimeType };
+    prompt = buildImagePrompt();
+  } else if (typeof body.text === "string") {
+    if (body.text.length > MAX_TEXT_LENGTH) {
+      return jsonResponse(
+        { error: "text_too_long", message: "Receipt text is too long to parse." },
+        400,
+      );
+    }
+    const scrubbed = scrubSensitiveText(body.text);
+    if (!scrubbed.trim()) {
+      return jsonResponse(
+        {
+          error: "no_text",
+          message: "Couldn't read that one. Try better light, or enter it by hand.",
+        },
+        400,
+      );
+    }
+    prompt = buildPrompt(scrubbed);
+  } else {
+    return jsonResponse({ error: "image or text is required" }, 400);
   }
 
   const admin = createClient(supabaseUrl, serviceKey);
@@ -313,7 +356,7 @@ Deno.serve(async (req) => {
 
   let modelJson: string;
   try {
-    modelJson = await callModel(buildPrompt(scrubbed));
+    modelJson = await callModel(prompt, image);
   } catch (e) {
     const message = e instanceof Error ? e.message : "Parse failed";
     return jsonResponse({ error: "parse_failed", message }, 502);

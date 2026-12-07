@@ -10,6 +10,7 @@ Outlast, student edition first. South African money and life app for anyone livi
 - Supabase: Postgres with row-level security, email OTP auth (6-digit code, custom SMTP via Resend)
 - Roboto (300, 400, 500, 700) for reading, Sora (600, 700, 800) for numbers and headings
 - Icons: Lucide (`lucide-react-native` + `react-native-svg`) in new code; Ionicons in older screens until they are rebuilt
+- Photos: `expo-image-picker` for receipt scan (camera or gallery)
 - No payments yet (PayFast planned). Receipt parse AI via Edge Function `parse-receipt` (Gemini); more AI planned
 
 ## Folder map
@@ -38,7 +39,8 @@ src/
     primary-button.tsx  onboarding-header.tsx  Older shared pieces still used by onboarding
     otp-input.tsx          OTP: hidden TextInput + 6 boxes
     snackbar.tsx           Micro-toast; optional bottom offset to clear the tab bar
-    log-sheet.tsx          LogSheetProvider + useLogSheet(): openLog({ category? }) from anywhere, version bumps after each save
+    receipt-scan-sheet.tsx Scan a receipt: pick photo, Gemini reads it via parse-receipt, check and save one expense
+    log-sheet.tsx          LogSheetProvider + useLogSheet(): openLog({ category? }) and openScan() from anywhere, version bumps after each save
   lib/
     supabase.ts            Supabase client (AsyncStorage session persistence)
     auth-helpers.ts        Email validation, auth error mapping, profileNeedsSetup
@@ -52,6 +54,7 @@ src/
     recap.ts               Payday recap (last cycle) and first-run welcome flags
     greeting.ts            Greeting language (en, xh, zu, st, af), stored on the phone
     learn.ts               Learn library guides (education only, no product advice)
+    receipt.ts             pickReceipt (camera or gallery), readReceipt (parse-receipt), categoryForStore
     deals.ts               loadDeals(placement): partner deals, empty and silent when none
     links.ts               Public URLs (privacy policy, account deletion page, support email); empty until live
     cycle.ts               Pay cycle maths: payCycle(payday), dayInCycle, pace (On track / Tight week / Go slow)
@@ -69,7 +72,7 @@ supabase/migrations/
   20261207_grocery_v1.sql pantry portions columns, pantry_usage, profiles.meals_per_day, meal_ideas + 20 seeded meals (apply)
   20261207_deals.sql     deals table, read-only to signed-in users, rows added in the dashboard (apply)
 supabase/functions/
-  parse-receipt/index.ts JWT, scrub, cap 15/day, Gemini JSON parse (deploy separately)
+  parse-receipt/index.ts JWT, cap 15/day, Gemini reads a photo ({ image, mimeType }) or OCR text ({ text }) into JSON (deploy separately)
   delete-account/index.ts Deletes the caller's rows in every table, then their login (deploy separately)
 docs/
   auth-resume.md           OTP test checklist when connectivity allows
@@ -142,16 +145,17 @@ New: Splash -> Problem -> Signup (name + email, OTP) -> Verify -> Setup only if 
 
 - Plans and calendar rebuilt (calendar is the runway's day view), Partner deal slots, eas.json, in-app account deletion + delete-account function, privacy policy and data safety drafts
 
+- Receipt scan live behind the Log sheet and Food (photo to Gemini through parse-receipt); problem screen rebuilt without the unsourced stat
+
 ## Open
-- **Problem screen:** fill `STAT_SOURCE` with where the 59% figure comes from
 - **Supabase:** run `20261207_debit_orders.sql`, `20261207_grocery_v1.sql` and `20261207_deals.sql`; deploy `delete-account`
 - **Links:** publish the privacy policy and fill `src/lib/links.ts` (privacy URL, deletion page, support email)
-- **Old-style screens:** onboarding (problem, signup, signin, verify, setup) still use the older look
+- **Old-style screens:** onboarding signup, signin, verify and setup still use the older look
 - **Food phase 2:** swap modelled burn for measured rate once pantry_usage has 4+ days
 - **Log sheet on Android:** check the keyboard does not cover the Log button inside the sheet
 - **Auth:** OTP email end-to-end verification on device (see `docs/auth-resume.md`; UX ready, confirm on device)
 - **Supabase:** Apply `money_tasks`, `shopping_pantry_rls`, and `20261120_ai_usage` migrations on the live project if not already run; deploy `parse-receipt` and set `GEMINI_API_KEY` secret
-- **Receipt scan:** hidden; needs a photo picker package (ask first) plus the review screen
+- **Receipt scan:** deploy the updated `parse-receipt`, set `GEMINI_API_KEY` on a paid tier (inputs not used for training), test with a real Checkers or Shoprite slip and a masked card line
 - **setup.tsx:** signed-out path redirects to signin; budget duplicate insert on returning setup not yet upserted
 - **Onboarding errors:** setup and verify still show some errors inline only; check them when onboarding is restyled
 - **iOS icon:** `assets/expo.icon` is still the Expo template (iOS deferred)

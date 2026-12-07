@@ -20,11 +20,14 @@ Outlast is run by Kuhle Njongo ("we", "us"). Contact for anything about your inf
 - Plans and debit orders: names, amounts and dates.
 - Food: pantry items, portions, shopping list items and prices, and meals per day.
 
+**When you scan a receipt**
+- The photo is sent to Google's Gemini service through our server so it can read the store, date and total. We do not store the photo, and we only keep the expense you choose to save. We use a paid Gemini tier whose terms say inputs are not used to train Google's models. [Confirm this on your Google AI billing plan before launch.]
+
 **Kept only on your phone**
 - Dark mode, greeting language, and whether you have seen the welcome and the payday recap.
 
 **What we do not collect**
-- No ID numbers, bank account or card numbers, location, contacts, photos or microphone.
+- No ID numbers, bank account or card numbers, location, contacts or microphone. Photos only when you choose to scan a receipt, and we don't keep them.
 - No advertising IDs and no tracking for ads.
 
 A note on debts: when you add a debt you may type another person's name. Use a first name or nickname only. That name is used only to show your own list back to you.
@@ -47,6 +50,7 @@ We use these service providers. They process information only to provide their s
 
 - **Supabase**: our database and sign-in. Your account and everything you add is stored with Supabase in [hosting region, see your Supabase project settings].
 - **Resend**: sends the sign-in code emails.
+- **Google (Gemini)**: reads receipt photos you choose to scan. The photo is not stored.
 - **Expo**: builds and delivers the app. It does not receive what you add in the app.
 
 If a provider stores information outside South Africa, we use providers bound by data protection terms that give protection similar to POPIA, as section 72 of POPIA requires.

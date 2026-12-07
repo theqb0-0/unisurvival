@@ -1,13 +1,14 @@
 import { useRouter } from 'expo-router';
+import { Bus, Utensils, Wifi } from 'lucide-react-native';
 import { useMemo } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Button, IconTile } from '../../components/ui';
 import { ThemeColors } from '../../theme/colors';
-
-/** Where the 59% figure comes from, shown under the stat. Fill this in before launch. */
-const STAT_SOURCE = '';
 import { useTheme } from '../../theme/ThemeContext';
+import { space, type as t } from '../../theme/tokens';
 
+/** Second onboarding screen. Names the problem without a statistic, then hands off to sign-up. */
 export default function ProblemScreen() {
   const router = useRouter();
   const { colors } = useTheme();
@@ -15,33 +16,36 @@ export default function ProblemScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-
       <View style={styles.progress}>
-        <View style={[styles.progressDot, styles.progressDotActive]} />
-        <View style={styles.progressDot} />
+        <View style={[styles.dot, styles.dotActive]} />
+        <View style={styles.dot} />
       </View>
 
       <View style={styles.content}>
-        <Text style={styles.stat}>59%</Text>
-        <Text style={styles.statHead}>
-          of students run out before month end.
+        <Text style={styles.head} accessibilityRole="header">
+          The month is longer than the money.
         </Text>
-        {STAT_SOURCE ? <Text style={styles.source}>{STAT_SOURCE}</Text> : null}
+        <View style={styles.steps}>
+          <View style={styles.step}>
+            <IconTile Icon={Utensils} tone="food" fill="solid" size={44} />
+            <Text style={styles.stepText}>Food goes first.</Text>
+          </View>
+          <View style={styles.step}>
+            <IconTile Icon={Bus} tone="transport" fill="solid" size={44} />
+            <Text style={styles.stepText}>Then transport.</Text>
+          </View>
+          <View style={styles.step}>
+            <IconTile Icon={Wifi} tone="data" fill="solid" size={44} />
+            <Text style={styles.stepText}>Then data.</Text>
+          </View>
+        </View>
         <Text style={styles.body}>
-          Food goes first. Then transport. Then data. Then you borrow from
-          someone who can't afford it either.{'\n\n'}
-          Outlast was built so you're not that student this month.
+          Then you borrow from someone who can't afford it either. Outlast shows you one number a day, so the money reaches
+          payday and you don't have to ask.
         </Text>
       </View>
 
-      <TouchableOpacity
-        style={styles.ctaBtn}
-        onPress={() => router.push('/onboarding/signup')}
-        accessibilityRole="button"
-      >
-        <Text style={styles.ctaBtnText}>I'm in. Let's make it last.</Text>
-      </TouchableOpacity>
-
+      <Button label="I'm in. Let's make it last." variant="lime" block onPress={() => router.push('/onboarding/signup')} />
     </SafeAreaView>
   );
 }
@@ -51,65 +55,18 @@ function createStyles(colors: ThemeColors) {
     container: {
       flex: 1,
       backgroundColor: colors.deep,
-      paddingHorizontal: 24,
-      paddingBottom: 40,
-      paddingTop: 20,
+      paddingHorizontal: space.lg,
+      paddingBottom: space.xl,
+      paddingTop: space.md,
     },
-    progress: {
-      flexDirection: 'row',
-      gap: 6,
-      marginBottom: 48,
-    },
-    progressDot: {
-      flex: 1,
-      height: 3,
-      backgroundColor: colors.onDeepIdle,
-      borderRadius: 2,
-    },
-    progressDotActive: {
-      backgroundColor: colors.green,
-    },
-    content: {
-      flex: 1,
-      justifyContent: 'center',
-      gap: 16,
-    },
-    stat: {
-      fontSize: 72,
-      fontFamily: 'Roboto_700Bold',
-      color: colors.green,
-      letterSpacing: -3,
-      lineHeight: 76,
-    },
-    statHead: {
-      fontSize: 20,
-      fontFamily: 'Roboto_700Bold',
-      color: colors.onDeepTitle,
-      lineHeight: 28,
-    },
-    source: {
-      fontSize: 12,
-      fontFamily: 'Roboto_400Regular',
-      color: colors.onDeepMuted,
-    },
-    body: {
-      fontSize: 15,
-      fontFamily: 'Roboto_400Regular',
-      color: colors.onDeepMuted,
-      lineHeight: 22,
-      marginTop: 8,
-    },
-    ctaBtn: {
-      backgroundColor: colors.green,
-      borderRadius: 14,
-      minHeight: 52,
-      justifyContent: 'center',
-      alignItems: 'center',
-    },
-    ctaBtnText: {
-      fontSize: 16,
-      fontFamily: 'Roboto_500Medium',
-      color: colors.deep,
-    },
+    progress: { flexDirection: 'row', gap: 6, marginBottom: space.xxl },
+    dot: { flex: 1, height: 3, backgroundColor: colors.onDeepIdle, borderRadius: 2 },
+    dotActive: { backgroundColor: colors.lime },
+    content: { flex: 1, justifyContent: 'center', gap: space.lg },
+    head: { ...t.title, fontSize: 34, lineHeight: 40, color: colors.heroText },
+    steps: { gap: space.sm },
+    step: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+    stepText: { ...t.h3, color: colors.heroText },
+    body: { ...t.body, color: colors.heroMuted },
   });
 }

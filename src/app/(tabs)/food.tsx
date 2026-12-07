@@ -1,5 +1,5 @@
 import { useFocusEffect, useRouter } from 'expo-router';
-import { ChefHat, Package, Plus, ShoppingBasket, TriangleAlert } from 'lucide-react-native';
+import { ChefHat, Package, Plus, ScanLine, ShoppingBasket, TriangleAlert } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -35,7 +35,7 @@ export default function FoodScreen() {
   const router = useRouter();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const { version } = useLogSheet();
+  const { version, openScan } = useLogSheet();
   const [data, setData] = useState<FoodData | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -273,13 +273,16 @@ export default function FoodScreen() {
           onPress={() => router.push({ pathname: '/grocery/shopping', params: { mode: 'shop' } })}
           accessibilityHint="Opens Shop mode: tick items as they go in your trolley and watch the total"
         />
-        <Button
-          label="Add to pantry"
-          icon={Plus}
-          variant="ghost"
-          block
-          onPress={() => router.push({ pathname: '/grocery/pantry', params: { add: '1' } })}
-        />
+        <View style={styles.twoButtons}>
+          <Button
+            label="Add to pantry"
+            icon={Plus}
+            variant="ghost"
+            size="md"
+            onPress={() => router.push({ pathname: '/grocery/pantry', params: { add: '1' } })}
+          />
+          <Button label="Scan a till slip" icon={ScanLine} variant="ghost" size="md" onPress={openScan} />
+        </View>
         {deals.map(d => (
           <View key={d.id} style={{ marginTop: space.md }}>
             <DealCard deal={d} onError={setToast} />
@@ -330,5 +333,6 @@ function createStyles(colors: ThemeColors) {
     bodyStrong: { ...t.bodyStrong, color: colors.textDark },
     bannerRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
     inline: { flexDirection: 'row', alignItems: 'baseline', gap: 6 },
+    twoButtons: { flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', marginTop: space.xs },
   });
 }
