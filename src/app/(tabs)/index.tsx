@@ -17,6 +17,7 @@ import {
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, RefreshControl, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { EditTxnSheet } from '../../components/edit-txn-sheet';
 import { useLogSheet } from '../../components/log-sheet';
 import { loadFood } from '../../lib/food-data';
 import { foodRunway, itemDaysLeft } from '../../lib/grocery';
@@ -41,9 +42,9 @@ import type { TileTone } from '../../components/ui';
 import { categoryByKey, categoryFor } from '../../lib/categories';
 import { getGreetingLang, greet, GreetingLang } from '../../lib/greeting';
 import { loadRecap, markIntroSeen, markRecapSeen, Recap, shouldShowIntro, shouldShowRecap } from '../../lib/recap';
-import { isoDate, PACE_LABEL, payCycle } from '../../lib/cycle';
+import { isoDate, Pace, PACE_LABEL, payCycle } from '../../lib/cycle';
 import { formatRand, formatShortDate } from '../../lib/format';
-import { loadMoney, MoneyData, summarise, UpcomingItem } from '../../lib/money-data';
+import { loadMoney, MoneyData, summarise, Txn, UpcomingItem } from '../../lib/money-data';
 import type { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
 import { NAV_CLEARANCE, space, type as t } from '../../theme/tokens';
@@ -71,6 +72,7 @@ export default function HomeScreen() {
   const [lang, setLang] = useState<GreetingLang>('en');
   const [intro, setIntro] = useState(false);
   const [recap, setRecap] = useState<Recap | null>(null);
+  const [editing, setEditing] = useState<Txn | null>(null);
   const [food, setFood] = useState<{ days: number | null; low: number } | null>(null);
   const [recapOpen, setRecapOpen] = useState(false);
 
@@ -150,8 +152,11 @@ export default function HomeScreen() {
   const topCats = view.byCategory.slice(0, 4);
   const maxCat = topCats[0]?.[1] ?? 1;
   // Even pace: what you'd have left if you'd spent the same every day.
-  const evenLeft = (view.allowance * cycle.daysToCover) / cycle.days;
-  const aheadBy = Math.round(view.free - evenLeft);
+  // Even pace: by today you'd have spent this share of the month's money.
+  const elapsed = cycle.today / cycle.days;
+  const aheadBy = Math.round(view.allowance * elapsed - view.spent);
+  // The status word follows the bar, so the two never disagree.
+  const paceTone: Pace = aheadBy >= 0 ? 'good' : -aheadBy > view.allowance * 0.1 ? 'slow' : 'tight';
   const goal = view.upcoming.find(u => u.kind === 'task' && u.type === 'save');
   const upcoming = view.upcoming.filter(u => u !== goal).slice(0, 3);
 
@@ -171,7 +176,7 @@ export default function HomeScreen() {
           <Text style={styles.greeting} accessibilityRole="header" numberOfLines={1}>
             {greeting}, {name}
           </Text>
-          {needsSetup ? null : <Pill label={PACE_LABEL[view.pace]} tone={view.pace} />}
+          {needsSetup ? null : <Pill label={PACE_LABEL[paceTone]} tone={paceTone} />}
         </View>
 
         {needsSetup ? (
@@ -182,17 +187,23 @@ export default function HomeScreen() {
           </Card>
         ) : (
           <View style={styles.numberBlock}>
-            <Text style={styles.body}>Safe to spend today</Text>
-            <Amount value={view.safeToday} size="hero" />
-            <PaceBar
-              moneyLeft={view.allowance ? view.free / view.allowance : 0}
-              monthLeft={cycle.daysToCover / cycle.days}
-              aheadBy={aheadBy}
-              note={paydayLine}
-              onPress={() => router.push({ pathname: '/calendar', params: { day: isoDate(new Date()) } })}
-            />
+            <Text style={styles.body}>Left this month</Text>
+            <Amount value={Math.max(view.left, 0)} size="hero" />
+            <Text style={styles.daily}>
+              About <Text style={styles.dailyStrong}>{formatRand(view.safeToday)} a day</Text> until payday
+            </Text>
+            <View style={{ marginTop: space.md }}>
+              <PaceBar
+                spent={view.allowance ? view.spent / view.allowance : 0}
+                elapsed={elapsed}
+                dayLabel={`Day ${cycle.today} of ${cycle.days}`}
+                aheadBy={aheadBy}
+                note={paydayLine}
+                onPress={() => router.push({ pathname: '/calendar', params: { day: isoDate(new Date()) } })}
+              />
+            </View>
             {view.left < 0 ? (
-              <Text style={[styles.body, { marginTop: space.xs }]}>{formatRand(-view.left)} past your budget this month</Text>
+              <Text style={[styles.body, { marginTop: space.xs }]}>{formatRand(-view.left)} over this month</Text>
             ) : null}
           </View>
         )}
@@ -311,6 +322,7 @@ export default function HomeScreen() {
         {txns.length > 0 ? (
           <>
             <SectionHeader title="Recent" />
+            <Text style={styles.hint}>Logged something wrong? Tap it to fix it.</Text>
             <Card padding="none">
               {txns.slice(0, 5).map((x, i, arr) => {
                 const c = categoryFor(x.category);
@@ -322,6 +334,8 @@ export default function HomeScreen() {
                     Icon={c.Icon}
                     tone={c.key}
                     amount={Number(x.amount)}
+                    onPress={() => setEditing(x)}
+                    accessibilityHint="Fix or delete this spend"
                     divider={i < arr.length - 1}
                   />
                 );
@@ -330,6 +344,16 @@ export default function HomeScreen() {
           </>
         ) : null}
       </ScrollView>
+
+      <EditTxnSheet
+        txn={editing}
+        onClose={() => setEditing(null)}
+        onDone={msg => {
+          setEditing(null);
+          setToast(msg);
+          load();
+        }}
+      />
 
       <Sheet
         visible={intro}
@@ -443,6 +467,9 @@ function createStyles(colors: ThemeColors) {
     greetRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm, marginTop: space.md },
     greeting: { ...t.h2, color: colors.textDark, flexShrink: 1 },
     numberBlock: { marginTop: space.md },
+    hint: { ...t.caption, color: colors.textMedium, marginTop: -4, marginBottom: space.xs },
+    daily: { ...t.body, color: colors.textMedium, marginTop: 2 },
+    dailyStrong: { fontFamily: t.h3.fontFamily, color: colors.textDark },
     actions: { marginTop: space.lg },
     cardHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: space.xxs },
     cardTitle: { ...t.h2, color: colors.textDark },

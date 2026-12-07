@@ -15,7 +15,7 @@ Outlast (formerly UniSurvival): money and life app for South Africa, student edi
 - Default theme is LIGHT. Dark mode (charcoal) is toggled in Me. Colors live only in src/theme/colors.ts, so never copy hex values into docs or screens.
 - Build new screens from `src/components/ui` and `src/theme/tokens.ts`. Category colours come from `useTheme().cats`.
 - Sizing matters: nothing small. Body 16, labels 15, captions 14, list rows about 76pt with 48px round icons, touch targets 48 or more.
-- The key number sits on the page, not in a card (Home, Money, Food). Pace is one bar with an even-pace marker (`PaceBar`).
+- The key number sits on the page, not in a card (Home, Money, Food). On Home that number is the balance left this month, with the daily amount under it. Pace is one lime bar: the marker is today, the fill is what's spent (`PaceBar`). Keep status lines to a few words ("R141 ahead").
 - Cards: 1px low-opacity border, no shadows, radius 20 or 24. 8-pt spacing grid, 20pt side margins.
 - Buttons are pills. One charcoal main button per screen (lime in dark mode), centred and not edge to edge (`block` gives at least 240 wide). Second actions: outline pill with an icon beside it, `IconAction` circles for a few tools, outline pill with `link` arrow to go to another screen.
 - Colour, the MTN lesson: lime is the one loud colour. Icons have no tile or circle behind them and share one lime-to-teal gradient stroke (`GradIcon`, via `IconTile`), so a screen of icons reads as one colour; only the main action or a selected choice sits in a filled lime tile. Category colours stay for data only (bars, legends). Status is a word with a small dot (`Pill`), never a tinted capsule. No tinted card backgrounds.
