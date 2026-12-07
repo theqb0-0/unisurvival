@@ -1,4 +1,4 @@
-import { NotebookPen, Repeat, ScanLine } from 'lucide-react-native';
+import { HandCoins, NotebookPen, Repeat, ScanLine } from 'lucide-react-native';
 import {
   ComponentRef,
   createContext,
@@ -18,6 +18,7 @@ import { supabase } from '../lib/supabase';
 import { ThemeColors } from '../theme/colors';
 import { useTheme } from '../theme/ThemeContext';
 import { amountFont, fonts, radius, space, type as t } from '../theme/tokens';
+import { IncomeSheet } from './income-sheet';
 import { ReceiptScanSheet } from './receipt-scan-sheet';
 import { Snackbar } from './snackbar';
 import { Button, Chip, IconTile, Sheet } from './ui';
@@ -29,6 +30,8 @@ type LogSheetValue = {
   openLog: (opts?: OpenOptions) => void;
   /** Open receipt scan straight away. */
   openScan: () => void;
+  /** Add extra money that came in. */
+  openIncome: () => void;
   /** Goes up by one after every saved expense. Screens reload when it changes. */
   version: number;
 };
@@ -49,6 +52,7 @@ export function LogSheetProvider({ children }: { children: ReactNode }) {
   const [toast, setToast] = useState<string | null>(null);
   const [openCount, setOpenCount] = useState(0);
   const [scanning, setScanning] = useState(false);
+  const [income, setIncome] = useState(false);
 
   const openLog = useCallback((opts?: OpenOptions) => {
     setInitial(opts?.category);
@@ -57,6 +61,7 @@ export function LogSheetProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const openScan = useCallback(() => setScanning(true), []);
+  const openIncome = useCallback(() => setIncome(true), []);
 
   /** Close one sheet, then open the other once it has slid away. */
   const swap = (close: () => void, open: () => void) => {
@@ -69,7 +74,7 @@ export function LogSheetProvider({ children }: { children: ReactNode }) {
     setToast(`Logged ${label}.`);
   };
 
-  const value = useMemo(() => ({ openLog, openScan, version }), [openLog, openScan, version]);
+  const value = useMemo(() => ({ openLog, openScan, openIncome, version }), [openLog, openScan, openIncome, version]);
 
   return (
     <LogSheetContext.Provider value={value}>
@@ -80,6 +85,7 @@ export function LogSheetProvider({ children }: { children: ReactNode }) {
         initialCategory={initial}
         onClose={() => setVisible(false)}
         onScan={() => swap(() => setVisible(false), () => setScanning(true))}
+        onIncome={() => swap(() => setVisible(false), () => setIncome(true))}
         onSaved={label => {
           setVisible(false);
           saved(label);
@@ -92,6 +98,15 @@ export function LogSheetProvider({ children }: { children: ReactNode }) {
         onSaved={label => {
           setScanning(false);
           saved(label);
+        }}
+      />
+      <IncomeSheet
+        visible={income}
+        onClose={() => setIncome(false)}
+        onSaved={label => {
+          setIncome(false);
+          setVersion(v => v + 1);
+          setToast(`Added ${label}.`);
         }}
       />
       <Snackbar message={toast} onDismiss={() => setToast(null)} bottom={110} />
@@ -130,10 +145,11 @@ type BodyProps = {
   initialCategory?: string;
   onClose: () => void;
   onScan: () => void;
+  onIncome: () => void;
   onSaved: (label: string) => void;
 };
 
-function LogSheetBody({ visible, initialCategory, onClose, onScan, onSaved }: BodyProps) {
+function LogSheetBody({ visible, initialCategory, onClose, onScan, onIncome, onSaved }: BodyProps) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const amountRef = useRef<ComponentRef<typeof TextInput>>(null);
@@ -246,7 +262,10 @@ function LogSheetBody({ visible, initialCategory, onClose, onScan, onSaved }: Bo
         </View>
       }
     >
-      <Button label="Scan a receipt instead" icon={ScanLine} variant="secondary" size="md" block onPress={onScan} />
+      <View style={styles.topRow}>
+        <Button label="Scan a slip" icon={ScanLine} variant="secondary" size="md" onPress={onScan} style={{ flex: 1 }} />
+        <Button label="Money in" icon={HandCoins} variant="secondary" size="md" onPress={onIncome} style={{ flex: 1 }} />
+      </View>
       {regulars.length > 0 ? (
         <>
           <Text style={styles.label}>Your regulars</Text>
@@ -286,7 +305,7 @@ function LogSheetBody({ visible, initialCategory, onClose, onScan, onSaved }: Bo
               accessibilityLabel={c.label}
               style={({ pressed }) => [styles.tile, pressed && styles.pressed]}
             >
-              <IconTile Icon={c.Icon} tone={c.key} fill={active ? 'solid' : 'soft'} size={52} />
+              <IconTile Icon={c.Icon} tone="lime" fill={active ? 'solid' : 'soft'} size={52} />
               <Text style={[styles.tileLabel, active && styles.tileLabelActive]} numberOfLines={1}>
                 {c.label}
               </Text>
@@ -355,6 +374,7 @@ function LogSheetBody({ visible, initialCategory, onClose, onScan, onSaved }: Bo
 
 function createStyles(colors: ThemeColors) {
   return StyleSheet.create({
+    topRow: { flexDirection: 'row', gap: space.sm },
     label: { ...t.h3, color: colors.textDark, marginTop: space.md, marginBottom: space.xs },
     chipRow: { gap: space.xs, paddingRight: space.md },
     grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: space.sm },

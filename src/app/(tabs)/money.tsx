@@ -60,7 +60,7 @@ export default function MoneyScreen() {
   const router = useRouter();
   const { colors, cats } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const { version } = useLogSheet();
+  const { version, openIncome } = useLogSheet();
   const [data, setData] = useState<MoneyData | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -182,6 +182,10 @@ export default function MoneyScreen() {
           <View style={styles.freeRow}>
             <Text style={styles.heroText}>Free to use after that</Text>
             <Amount value={view.free} size="lg" tone="positive" />
+          </View>
+          <View style={styles.inRow}>
+            <Button label="Money in" icon={HandCoins} size="sm" variant="secondary" onPress={openIncome} />
+            {view.extra > 0 ? <Text style={styles.inNote}>Includes {formatRand(view.extra)} extra since payday</Text> : null}
           </View>
         </View>
 
@@ -600,6 +604,8 @@ function createStyles(colors: ThemeColors) {
     content: { paddingHorizontal: space.md + 4, paddingBottom: NAV_CLEARANCE },
     headerWrap: { marginHorizontal: -space.md },
     numberBlock: { marginTop: space.xs },
+    inRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: space.md, flexWrap: 'wrap' },
+    inNote: { ...t.caption, color: colors.textMedium, flexShrink: 1 },
     heroSub: { ...t.body, color: colors.textMedium },
     heroText: { ...t.bodyStrong, color: colors.textDark },
     inline: { flexDirection: 'row', alignItems: 'baseline', gap: space.xs, marginTop: 2 },

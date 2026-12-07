@@ -18,3 +18,4 @@ export { Segmented } from './segmented';
 export { DealCard } from './deal-card';
 export { IconAction } from './quick-action';
 export { PaceBar } from './pace-bar';
+export { GradIcon } from './grad-icon';

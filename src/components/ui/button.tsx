@@ -24,7 +24,7 @@ type Props = {
   icon?: LucideIcon;
   /** Arrow after the label: use for buttons that go to another screen. */
   link?: boolean;
-  /** Stretch to the container width. */
+  /** The main button of a screen or sheet: centred, at least 240 wide, not edge to edge (MTN style). */
   block?: boolean;
   disabled?: boolean;
   loading?: boolean;
@@ -108,7 +108,7 @@ function createStyles(colors: ThemeColors) {
       gap: 10,
       alignSelf: 'flex-start',
     },
-    block: { alignSelf: 'stretch' },
+    block: { alignSelf: 'center', minWidth: 240, paddingHorizontal: 40 },
     link: { justifyContent: 'space-between' },
     primary: { backgroundColor: colors.primary },
     secondary: { backgroundColor: 'transparent', borderWidth: 1.5, borderColor: colors.textDark },

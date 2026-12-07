@@ -3,6 +3,7 @@ import {
   CalendarDays,
   ChartNoAxesColumn,
   Gift,
+  Salad,
   HandCoins,
   PartyPopper,
   PiggyBank,
@@ -17,6 +18,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, RefreshControl, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLogSheet } from '../../components/log-sheet';
+import { loadFood } from '../../lib/food-data';
+import { foodRunway, itemDaysLeft } from '../../lib/grocery';
 import { Snackbar } from '../../components/snackbar';
 import {
   Amount,
@@ -68,6 +71,7 @@ export default function HomeScreen() {
   const [lang, setLang] = useState<GreetingLang>('en');
   const [intro, setIntro] = useState(false);
   const [recap, setRecap] = useState<Recap | null>(null);
+  const [food, setFood] = useState<{ days: number | null; low: number } | null>(null);
   const [recapOpen, setRecapOpen] = useState(false);
 
   const load = useCallback(async () => {
@@ -79,6 +83,21 @@ export default function HomeScreen() {
     }
     if (d.errors.length) setToast(d.errors[0]);
     setData(d);
+    // Food's main number, so Home shows both runways.
+    const f = await loadFood();
+    if (f.errors.length && !d.errors.length) setToast(f.errors[0]);
+    const stocked = f.pantry.filter(i => (i.portions_left ?? 0) > 0);
+    setFood(
+      stocked.length
+        ? {
+            days: foodRunway(stocked, f.mealsPerDay).days,
+            low: stocked.filter(i => {
+              const x = itemDaysLeft(i, stocked, f.mealsPerDay);
+              return x !== null && x <= 2;
+            }).length,
+          }
+        : { days: null, low: 0 },
+    );
     if (d.profile?.allowance && (await shouldShowRecap(payCycle(d.profile.payday)))) {
       const r = await loadRecap(d.profile.payday, Number(d.profile.allowance));
       if (r.error) setToast(r.error);
@@ -212,6 +231,17 @@ export default function HomeScreen() {
             />
           </QuickActionRow>
         </View>
+
+        {food ? (
+          <Card padding="none" style={{ marginTop: space.lg }}>
+            <ListRow
+              title={food.days === null ? 'Food: time to stock up' : `Food covers about ${food.days} ${food.days === 1 ? 'day' : 'days'}`}
+              subtitle={food.low ? `${food.low} running low` : food.days === null ? 'Add what you have to see your food runway' : 'Pantry and meal ideas'}
+              Icon={Salad}
+              onPress={() => router.push('/food')}
+            />
+          </Card>
+        ) : null}
 
         <Card style={{ marginTop: space.lg }}>
           <View style={styles.cardHead}>

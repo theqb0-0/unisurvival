@@ -149,6 +149,7 @@ New: Splash -> Problem -> Signup (name + email, OTP) -> Verify -> Setup only if 
 
 - Signature style: Earth palette, bigger type, pill buttons, `PaceBar`, `IconAction`, 76px quick actions, fade tab bar with raised lime +, numbers on the page (Home, Money, Food), onboarding forms restyled
 - MTN lesson: neutral tiles with coloured icons, status as text, lime splash; Home smaller with a labelled pace line; Hobbies and Music categories; sheets stay above the keyboard; Shop mode adds by price and quantity, name optional
+- Gradient icons with no tiles, centred main buttons, Money in (extra money adds to the allowance until payday), food runway on Home
 
 ## Open
 - **Supabase:** run `20261207_debit_orders.sql`, `20261207_grocery_v1.sql` and `20261207_deals.sql`; deploy `delete-account`

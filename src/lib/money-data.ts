@@ -25,6 +25,8 @@ export type Debt = {
 export type MoneyData = {
   profile: Profile | null;
   txns: Txn[];
+  /** Extra money received since payday (transactions of type income). Adds to the allowance. */
+  income: Txn[];
   tasks: MoneyTask[];
   debts: Debt[];
   orders: DebitOrder[];
@@ -53,6 +55,7 @@ function mock(): MoneyData {
   return {
     profile: { name: 'Sipho', allowance: 1500, payday: 1 },
     txns: txns.reverse(),
+    income: [],
     tasks: [
       { id: 't1', title: 'Pay Nandi back', amount: 150, due_date: inDays(3), type: 'pay' },
       { id: 't2', title: "Zintle's birthday", amount: 120, due_date: inDays(6), type: 'save' },
@@ -71,7 +74,7 @@ function mock(): MoneyData {
 
 export async function loadMoney(): Promise<MoneyData> {
   const empty: MoneyData = {
-    profile: null, txns: [], tasks: [], debts: [], orders: [], ordersMissing: false, errors: [], signedOut: false,
+    profile: null, txns: [], income: [], tasks: [], debts: [], orders: [], ordersMissing: false, errors: [], signedOut: false,
   };
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return DEV_MOCK ? mock() : { ...empty, signedOut: true };
@@ -84,7 +87,7 @@ export async function loadMoney(): Promise<MoneyData> {
   if (pErr) return { ...empty, errors: [`Couldn't load your profile. ${pErr.message}`] };
 
   const cycle = payCycle((p as Profile).payday);
-  const [tx, tk, db, dO] = await Promise.all([
+  const [tx, inc, tk, db, dO] = await Promise.all([
     supabase
       .from('transactions')
       .select('id, category, amount, note, date')
@@ -92,6 +95,12 @@ export async function loadMoney(): Promise<MoneyData> {
       .eq('type', 'expense')
       .gte('date', cycle.start.toISOString())
       .order('date', { ascending: false }),
+    supabase
+      .from('transactions')
+      .select('id, category, amount, note, date')
+      .eq('user_id', user.id)
+      .eq('type', 'income')
+      .gte('date', cycle.start.toISOString()),
     supabase
       .from('money_tasks')
       .select('id, title, amount, due_date, type')
@@ -116,6 +125,7 @@ export async function loadMoney(): Promise<MoneyData> {
 
   const errors: string[] = [];
   if (tx.error) errors.push(`Couldn't load your spending. ${tx.error.message}`);
+  if (inc.error) errors.push(`Couldn't load money you added. ${inc.error.message}`);
   if (tk.error) errors.push(`Couldn't load your plans. ${tk.error.message}`);
   if (db.error) errors.push(`Couldn't load your debts. ${db.error.message}`);
   const ordersMissing = isMissingTable(dO.error);
@@ -124,6 +134,7 @@ export async function loadMoney(): Promise<MoneyData> {
   return {
     profile: p as Profile,
     txns: (tx.data as Txn[]) || [],
+    income: (inc.data as Txn[]) || [],
     tasks: (tk.data as MoneyTask[]) || [],
     debts: ((db.data as Debt[]) || []).map(d => ({ ...d, amount: Number(d.amount) })),
     orders: ((dO.data as DebitOrder[]) || []).map(o => ({ ...o, amount: Number(o.amount) })),
@@ -145,7 +156,10 @@ export type UpcomingItem = {
 
 export type MoneySummary = {
   cycle: Cycle;
+  /** Allowance plus extra money received since payday. */
   allowance: number;
+  /** Extra money received since payday. */
+  extra: number;
   spent: number;
   left: number;
   owe: number;
@@ -165,9 +179,13 @@ export type MoneySummary = {
   byCategory: [CategoryKey, number][];
 };
 
-export function summarise(d: Pick<MoneyData, 'profile' | 'txns' | 'tasks' | 'debts' | 'orders'>, now = new Date()): MoneySummary {
+export function summarise(
+  d: Pick<MoneyData, 'profile' | 'txns' | 'tasks' | 'debts' | 'orders'> & Partial<Pick<MoneyData, 'income'>>,
+  now = new Date(),
+): MoneySummary {
   const cycle = payCycle(d.profile?.payday, now);
-  const allowance = Number(d.profile?.allowance) || 0;
+  const extra = (d.income ?? []).reduce((s, x) => s + Number(x.amount), 0);
+  const allowance = (Number(d.profile?.allowance) || 0) + extra;
   const spent = d.txns.reduce((s, x) => s + Number(x.amount), 0);
   const left = allowance - spent;
   const owe = d.debts.filter(x => x.direction === 'i_owe').reduce((s, x) => s + x.amount, 0);
@@ -214,6 +232,7 @@ export function summarise(d: Pick<MoneyData, 'profile' | 'txns' | 'tasks' | 'deb
   return {
     cycle,
     allowance,
+    extra,
     spent,
     left,
     owe,
