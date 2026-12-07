@@ -1,380 +1,353 @@
-import { Ionicons } from '@expo/vector-icons';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { Clock, Package, Plus } from 'lucide-react-native';
 import { useCallback, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Snackbar } from '../../components/snackbar';
+import { Button, Card, Chip, Field, Header, IconButton, IconTile, Pill, SectionHeader, Sheet } from '../../components/ui';
+import { isoDate } from '../../lib/cycle';
+import { isMissingTable } from '../../lib/debit-orders';
 import { DEV_MOCK } from '../../lib/dev';
-import { ScreenHeader, HeaderAction } from '../../components/screen-header';
-import { PrimaryButton } from '../../components/primary-button';
-import { formatRand, formatShortDate } from '../../lib/format';
+import { addToShopping, FoodData, loadFood } from '../../lib/food-data';
+import { parseRand } from '../../lib/format';
+import { FOOD_CATEGORIES, FoodCategory, itemDaysLeft, PantryItem, suggestPortions } from '../../lib/grocery';
 import { supabase } from '../../lib/supabase';
-import { ThemeColors } from '../../theme/colors';
+import type { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
+import { space, type as t } from '../../theme/tokens';
 
-type PantryItem = {
-  id: string;
-  name: string;
-  quantity: number;
-  unit: string;
-  days_remaining?: number | null;
+const TONE: Record<FoodCategory, 'food' | 'transport' | 'social' | 'data' | 'other'> = {
+  staple: 'transport',
+  protein: 'food',
+  veg_fruit: 'social',
+  dairy: 'data',
+  other: 'other',
 };
 
-const mockPantry: PantryItem[] = [
-  { id: '1', name: 'Oats', quantity: 2, unit: 'boxes', days_remaining: 3 },
-  { id: '2', name: 'Cooking oil', quantity: 1, unit: 'bottle', days_remaining: 5 },
-  { id: '3', name: 'Rice', quantity: 3, unit: 'kg', days_remaining: 12 },
-];
+const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 
 export default function PantryScreen() {
   const router = useRouter();
+  const params = useLocalSearchParams<{ add?: string }>();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const [items, setItems] = useState<PantryItem[]>([]);
+  const [data, setData] = useState<FoodData | null>(null);
   const [loading, setLoading] = useState(true);
-  const [newName, setNewName] = useState('');
-  const [newQty, setNewQty] = useState('1');
-  const [newUnit, setNewUnit] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [showAdd, setShowAdd] = useState(false);
+  const [adding, setAdding] = useState(params.add === '1');
+  const [managing, setManaging] = useState<PantryItem | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
-  const load = async () => {
-    setLoading(true);
-    const { data: { user } } = await supabase.auth.getUser();
-
-    if (!user) {
-      if (!DEV_MOCK) {
-        setLoading(false);
-        router.replace('/onboarding/splash');
-        return;
-      }
-      setItems(mockPantry);
-      setLoading(false);
+  const load = useCallback(async () => {
+    const d = await loadFood();
+    if (d.signedOut) {
+      router.replace('/onboarding/splash');
       return;
     }
+    if (d.errors.length) setToast(d.errors[0]);
+    setData(d);
+  }, [router]);
 
-    const { data, error } = await supabase
-      .from('pantry')
-      .select('*')
-      .eq('user_id', user.id)
-      .order('days_remaining', { ascending: true, nullsFirst: false });
+  useFocusEffect(
+    useCallback(() => {
+      load().finally(() => setLoading(false));
+    }, [load]),
+  );
 
-    if (error) setToast(error.message);
-    setItems((data as PantryItem[]) || []);
-    setLoading(false);
-  };
-
-  useFocusEffect(useCallback(() => { load(); }, []));
-
-  const addItem = async () => {
-    if (!newName.trim()) {
-      setToast('Add a name first.');
-      return;
-    }
-    const qty = parseInt(newQty, 10);
-    if (Number.isNaN(qty) || qty < 1) {
-      setToast('Quantity must be at least 1.');
-      return;
-    }
-    if (!newUnit.trim()) {
-      setToast('Add a unit (kg, bottle, etc.).');
-      return;
-    }
-
-    setSaving(true);
-    const { data: { user } } = await supabase.auth.getUser();
-
-    if (!user) {
-      if (DEV_MOCK) {
-        setItems(prev => [...prev, {
-          id: Date.now().toString(),
-          name: newName.trim(),
-          quantity: qty,
-          unit: newUnit.trim(),
-          days_remaining: 7,
-        }]);
-        setNewName('');
-        setNewQty('1');
-        setNewUnit('');
-        setToast('Added to pantry.');
-      }
-      setSaving(false);
-      return;
-    }
-
-    const { error } = await supabase.from('pantry').insert({
-      user_id: user.id,
-      name: newName.trim(),
-      quantity: qty,
-      unit: newUnit.trim(),
-      days_remaining: 7,
-    });
-
-    setSaving(false);
-    if (error) {
-      setToast(error.message);
-      return;
-    }
-    setNewName('');
-    setNewQty('1');
-    setNewUnit('');
-    setToast('Added to pantry.');
-    load();
-  };
-
-  const useOne = async (item: PantryItem) => {
-    const nextQty = (item.quantity ?? 1) - 1;
-    const { data: { user } } = await supabase.auth.getUser();
-
-    if (!user) {
-      if (DEV_MOCK) {
-        if (nextQty <= 0) {
-          setItems(prev => prev.filter(x => x.id !== item.id));
-        } else {
-          setItems(prev => prev.map(x =>
-            x.id === item.id ? { ...x, quantity: nextQty } : x
-          ));
-        }
-      }
-      return;
-    }
-
-    if (nextQty <= 0) {
-      const { error } = await supabase.from('pantry').delete().eq('id', item.id);
-      if (error) {
-        setToast(error.message);
-        return;
-      }
-    } else {
-      const { error } = await supabase
-        .from('pantry')
-        .update({ quantity: nextQty })
-        .eq('id', item.id);
-      if (error) {
-        setToast(error.message);
-        return;
-      }
-    }
-    load();
-  };
-
-  const deleteItem = async (item: PantryItem) => {
-    const { data: { user } } = await supabase.auth.getUser();
-
-    if (!user) {
-      if (DEV_MOCK) setItems(prev => prev.filter(x => x.id !== item.id));
-      return;
-    }
-
-    const { error } = await supabase.from('pantry').delete().eq('id', item.id);
-    if (error) {
-      setToast(error.message);
-      return;
-    }
-    load();
-  };
-
-  if (loading) {
+  if (loading || !data) {
     return (
-      <SafeAreaView style={styles.container}>
-        <ActivityIndicator style={{ flex: 1 }} color={colors.green} />
+      <SafeAreaView style={[styles.safe, styles.center]}>
+        <ActivityIndicator color={colors.green} />
       </SafeAreaView>
     );
   }
 
-  return (
-    <SafeAreaView style={styles.container}>
-      <ScreenHeader
-        title="Pantry"
-        right={
-          <HeaderAction
-            label={showAdd ? 'Close' : 'Add'}
-            icon={showAdd ? 'close' : 'add'}
-            onPress={() => setShowAdd(v => !v)}
-          />
-        }
-      />
+  const stocked = data.pantry.filter(i => (i.portions_left ?? 0) > 0);
+  const withDays = stocked
+    .map(i => ({ item: i, days: itemDaysLeft(i, stocked, data.mealsPerDay) }))
+    .sort((a, b) => (a.days ?? 999) - (b.days ?? 999));
+  const twoWeeksAgo = Date.now() - 14 * 86400000;
+  const finished = data.pantry.filter(
+    i => (i.portions_left ?? 0) <= 0 && (!i.finished_at || new Date(i.finished_at).getTime() >= twoWeeksAgo),
+  );
 
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32 }}
-      >
-        {(showAdd || items.length === 0) && (
-        <View style={styles.addCard}>
-          <Text style={styles.addTitle}>Add to pantry</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="Rice"
-            placeholderTextColor={colors.muted}
-            value={newName}
-            onChangeText={setNewName}
-          />
-          <View style={styles.addRow}>
-            <TextInput
-              style={[styles.input, { flex: 1 }]}
-              placeholder="Qty"
-              placeholderTextColor={colors.muted}
-              keyboardType="number-pad"
-              value={newQty}
-              onChangeText={setNewQty}
-            />
-            <TextInput
-              style={[styles.input, { flex: 2 }]}
-              placeholder="Unit (kg, box)"
-              placeholderTextColor={colors.muted}
-              value={newUnit}
-              onChangeText={setNewUnit}
-            />
-          </View>
-          <PrimaryButton label="Save item" onPress={addItem} loading={saving} style={{ marginTop: 4 }} />
-        </View>
+  /** Uses portions from an item. Logs a usage row; at zero the item is finished. */
+  const use = async (item: PantryItem, portions: number | 'all') => {
+    const leftNow = item.portions_left ?? 0;
+    const n = portions === 'all' ? leftNow : Math.min(portions, leftNow);
+    const next = Math.max(0, leftNow - n);
+    const finishedAt = next <= 0 ? new Date().toISOString() : null;
+    const apply = () =>
+      setData(d => d && { ...d, pantry: d.pantry.map(p => (p.id === item.id ? { ...p, portions_left: next, finished_at: finishedAt } : p)) });
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) {
+      if (DEV_MOCK) apply();
+      return;
+    }
+    const { error } = await supabase
+      .from('pantry')
+      .update({ portions_left: next, finished_at: finishedAt })
+      .eq('id', item.id);
+    if (error) {
+      if (isMissingTable(error)) return setToast('Run the grocery v1 migration to track portions.');
+      return setToast(`Couldn't update ${item.name}. ${error.message}`);
+    }
+    const { error: usageErr } = await supabase
+      .from('pantry_usage')
+      .insert({ user_id: user.id, pantry_item_id: item.id, portions_used: n || 1 });
+    if (usageErr) setToast(`Updated, but usage wasn't recorded. ${usageErr.message}`);
+    apply();
+    if (next <= 0) setToast(`${item.name} finished. It's in Recently finished if you want to buy more.`);
+  };
+
+  const addToList = async (item: PantryItem) => {
+    const err = await addToShopping([item.name], data.shopping);
+    setToast(err ?? `${item.name} added to your list.`);
+    if (!err) load();
+  };
+
+  return (
+    <SafeAreaView style={styles.safe} edges={['top']}>
+      <Header back eyebrow="Food" title="Pantry" right={<IconButton Icon={Plus} label="Add to pantry" onPress={() => setAdding(true)} />} />
+      <ScrollView contentContainerStyle={styles.content}>
+        {data.needsMigration ? (
+          <Card style={{ marginBottom: space.sm }}>
+            <Text style={styles.bodyStrong}>Pantry needs one database update</Text>
+            <Text style={[styles.body, { marginTop: 4 }]}>
+              Run supabase/migrations/20261207_grocery_v1.sql in Supabase. Portions below are estimates until then.
+            </Text>
+          </Card>
+        ) : null}
+
+        <Text style={styles.body}>
+          At {data.mealsPerDay} meals a day. Tap Used after you cook with something. Hold an item to use more or mark it finished.
+        </Text>
+
+        <SectionHeader title="Still here" />
+        {withDays.length === 0 ? (
+          <Card>
+            <Text style={styles.body}>Nothing in your pantry yet. Add what's in your cupboard to see how long it lasts.</Text>
+            <Button label="Add to pantry" icon={Plus} size="sm" style={{ marginTop: space.sm }} onPress={() => setAdding(true)} />
+          </Card>
+        ) : (
+          <Card padding="none">
+            {withDays.map(({ item, days }, i) => (
+              <Pressable
+                key={item.id}
+                onLongPress={() => setManaging(item)}
+                accessibilityHint="Hold to use more or mark finished"
+                style={({ pressed }) => [styles.row, i < withDays.length - 1 && styles.divider, pressed && { backgroundColor: colors.cardRaised }]}
+              >
+                <IconTile Icon={Package} tone={TONE[item.category]} size={44} />
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <View style={styles.titleRow}>
+                    <Text style={styles.name} numberOfLines={1}>
+                      {item.name}
+                    </Text>
+                    {days !== null && days <= 2 ? <Pill label="Low" tone="tight" /> : null}
+                  </View>
+                  <Text style={styles.sub} numberOfLines={1}>
+                    {fmt(item.portions_left ?? 0)} {item.portions_left === 1 ? 'portion' : 'portions'} left
+                    {days !== null ? `, about ${days} ${days === 1 ? 'day' : 'days'}` : ''}
+                  </Text>
+                </View>
+                <Button label="Used" size="sm" variant="secondary" onPress={() => use(item, 1)} />
+              </Pressable>
+            ))}
+          </Card>
         )}
 
-        <View style={styles.card}>
-          {items.length === 0 ? (
-            <Text style={styles.empty}>Pantry is empty. Stock up when you shop.</Text>
-          ) : (
-            items.map((item, i) => {
-              const low = (item.days_remaining ?? 99) <= 5;
-              return (
-                <View
-                  key={item.id}
-                  style={[styles.row, i === items.length - 1 && { borderBottomWidth: 0 }]}
-                >
-                  <Ionicons name="cube-outline" size={18} color={low ? colors.green : colors.muted} />
-                  <View style={styles.info}>
-                    <Text style={styles.name}>{item.name}</Text>
-                    <Text style={styles.meta}>
-                      {item.quantity} {item.unit}
-                      {item.days_remaining != null ? ` · about ${item.days_remaining} days left` : ''}
-                    </Text>
-                  </View>
-                  <TouchableOpacity
-                    style={styles.usedBtn}
-                    onPress={() => useOne(item)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Used one ${item.name}`}
-                  >
-                    <Text style={styles.usedBtnText}>Used one</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    onPress={() => deleteItem(item)}
-                    hitSlop={12}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Remove ${item.name}`}
-                  >
-                    <Ionicons name="trash-outline" size={18} color={colors.muted} />
-                  </TouchableOpacity>
+        {finished.length > 0 ? (
+          <>
+            <SectionHeader title="Recently finished" />
+            <Card padding="none">
+              {finished.map((item, i) => (
+                <View key={item.id} style={[styles.row, i < finished.length - 1 && styles.divider]}>
+                  <IconTile Icon={Clock} tone="other" size={44} />
+                  <Text style={[styles.name, { flex: 1 }]} numberOfLines={1}>
+                    {item.name}
+                  </Text>
+                  <Button label="+ List" size="sm" variant="secondary" onPress={() => addToList(item)} />
                 </View>
-              );
-            })
-          )}
-        </View>
+              ))}
+            </Card>
+          </>
+        ) : null}
       </ScrollView>
+
+      <AddSheet
+        visible={adding}
+        onClose={() => setAdding(false)}
+        onSaved={(item, mock) => {
+          setAdding(false);
+          setToast(`${item.name} added.`);
+          if (mock) setData(d => d && { ...d, pantry: [...d.pantry, item] });
+          else load();
+        }}
+      />
+
+      <Sheet visible={!!managing} onClose={() => setManaging(null)} title={managing?.name}>
+        {managing ? (
+          <>
+            <Text style={styles.body}>{fmt(managing.portions_left ?? 0)} portions left. How much did you use?</Text>
+            <View style={styles.chips}>
+              {[1, 2, 3].map(n => (
+                <Chip
+                  key={n}
+                  label={`${n} ${n === 1 ? 'portion' : 'portions'}`}
+                  onPress={() => {
+                    use(managing, n);
+                    setManaging(null);
+                  }}
+                />
+              ))}
+            </View>
+            <Button
+              label="It's finished"
+              variant="secondary"
+              block
+              style={{ marginTop: space.md }}
+              onPress={() => {
+                use(managing, 'all');
+                setManaging(null);
+              }}
+            />
+          </>
+        ) : null}
+      </Sheet>
       <Snackbar message={toast} onDismiss={() => setToast(null)} />
     </SafeAreaView>
   );
 }
 
+function AddSheet({
+  visible,
+  onClose,
+  onSaved,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  onSaved: (item: PantryItem, mock: boolean) => void;
+}) {
+  const { colors } = useTheme();
+  const [name, setName] = useState('');
+  const [qty, setQty] = useState('1');
+  const [unit, setUnit] = useState('');
+  const [category, setCategory] = useState<FoodCategory | null>(null);
+  const [portions, setPortions] = useState('');
+  const [perishable, setPerishable] = useState(false);
+  const [goodFor, setGoodFor] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const suggestion = suggestPortions(name, parseRand(qty) || 1, unit);
+  const cat = category ?? suggestion.category;
+  const portionValue = portions.trim() ? parseRand(portions) : suggestion.portions;
+
+  const reset = () => {
+    setName('');
+    setQty('1');
+    setUnit('');
+    setCategory(null);
+    setPortions('');
+    setPerishable(false);
+    setGoodFor('');
+    setError(null);
+  };
+
+  const save = async () => {
+    const q = parseRand(qty);
+    if (!name.trim()) return setError('Add a name.');
+    if (!Number.isFinite(q) || q <= 0) return setError('Quantity must be more than 0.');
+    if (!Number.isFinite(portionValue) || portionValue <= 0) return setError('Portions must be more than 0.');
+    const days = parseInt(goodFor, 10);
+    const bestBefore = perishable && Number.isInteger(days) && days > 0 ? isoDate(new Date(Date.now() + days * 86400000)) : null;
+    setError(null);
+    setSaving(true);
+    const item = {
+      name: name.trim(),
+      quantity: q,
+      unit: unit.trim() || 'pack',
+      category: cat,
+      portions_total: portionValue,
+      portions_left: portionValue,
+      perishable,
+      best_before: bestBefore,
+    };
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) {
+      setSaving(false);
+      if (!DEV_MOCK) return setError('Sign in to save your pantry.');
+      onSaved({ id: `m${Date.now()}`, ...item }, true);
+      reset();
+      return;
+    }
+    let { error: err } = await supabase.from('pantry').insert({ ...item, user_id: user.id });
+    if (err && isMissingTable(err)) {
+      ({ error: err } = await supabase
+        .from('pantry')
+        .insert({ user_id: user.id, name: item.name, quantity: item.quantity, unit: item.unit, days_remaining: 7 }));
+    }
+    setSaving(false);
+    if (err) return setError(`Couldn't save. ${err.message}`);
+    onSaved({ id: 'new', ...item }, false);
+    reset();
+  };
+
+  return (
+    <Sheet visible={visible} onClose={onClose} title="Add to pantry" footer={<Button label="Save" block loading={saving} onPress={save} />}>
+      <Field label="What is it" value={name} onChangeText={setName} placeholder="Like rice or baked beans" maxLength={40} />
+      <View style={{ flexDirection: 'row', gap: space.sm }}>
+        <View style={{ flex: 1 }}>
+          <Field label="How many" value={qty} onChangeText={setQty} keyboardType="decimal-pad" maxLength={6} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Field label="Unit" value={unit} onChangeText={setUnit} placeholder="kg, tins, loaf" maxLength={12} />
+        </View>
+      </View>
+      <Text style={{ ...t.label, color: colors.textDark, marginTop: space.sm, marginBottom: 6 }}>Kind of food</Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}>
+        {FOOD_CATEGORIES.map(c => (
+          <Chip key={c.key} label={c.label} role="radio" selected={cat === c.key} onPress={() => setCategory(c.key)} />
+        ))}
+      </View>
+      <Field
+        label="Meals it covers"
+        value={portions}
+        onChangeText={setPortions}
+        placeholder={String(suggestion.portions)}
+        keyboardType="decimal-pad"
+        hint={`Our guess: ${suggestion.portions}. Change it if you know better.`}
+        maxLength={5}
+      />
+      <View style={{ flexDirection: 'row', marginTop: space.sm }}>
+        <Chip label="Goes off soon" selected={perishable} onPress={() => setPerishable(p => !p)} />
+      </View>
+      {perishable ? (
+        <Field
+          label="Good for how many days"
+          value={goodFor}
+          onChangeText={x => setGoodFor(x.replace(/[^0-9]/g, '').slice(0, 3))}
+          keyboardType="number-pad"
+          placeholder="Like 5"
+        />
+      ) : null}
+      {error ? <Text style={{ ...t.caption, color: colors.danger, marginTop: space.sm }}>{error}</Text> : null}
+    </Sheet>
+  );
+}
+
 function createStyles(colors: ThemeColors) {
   return StyleSheet.create({
-    container: { flex: 1, backgroundColor: colors.canvas },
-    header: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      paddingHorizontal: 16,
-      paddingTop: 8,
-      paddingBottom: 8,
-    },
-    headerTitle: { fontSize: 18, fontFamily: 'Roboto_700Bold', color: colors.textDark },
-    addCard: {
-      backgroundColor: colors.card,
-      borderRadius: 16,
-      borderWidth: 1,
-      borderColor: colors.border,
-      padding: 16,
-      marginBottom: 16,
-      marginTop: 8,
-    },
-    addTitle: {
-      fontSize: 13,
-      fontFamily: 'Roboto_700Bold',
-      color: colors.textDark,
-      marginBottom: 12,
-    },
-    addRow: { flexDirection: 'row', gap: 12 },
-    input: {
-      fontSize: 15,
-      fontFamily: 'Roboto_400Regular',
-      color: colors.textDark,
-      borderBottomWidth: 1,
-      borderBottomColor: colors.hairline,
-      paddingVertical: 8,
-      marginBottom: 8,
-    },
-    addBtn: {
-      marginTop: 8,
-      backgroundColor: colors.green,
-      borderRadius: 12,
-      paddingVertical: 12,
-      alignItems: 'center',
-    },
-    addBtnText: {
-      fontSize: 14,
-      fontFamily: 'Roboto_700Bold',
-      color: colors.onAccent,
-    },
-    card: {
-      backgroundColor: colors.card,
-      borderRadius: 16,
-      borderWidth: 1,
-      borderColor: colors.border,
-      paddingHorizontal: 16,
-    },
-    row: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 10,
-      paddingVertical: 14,
-      borderBottomWidth: 1,
-      borderBottomColor: colors.hairline,
-    },
-    info: { flex: 1 },
-    name: { fontSize: 14, fontFamily: 'Roboto_500Medium', color: colors.textDark },
-    meta: {
-      fontSize: 12,
-      fontFamily: 'Roboto_400Regular',
-      color: colors.grey,
-      marginTop: 2,
-    },
-    usedBtn: {
-      paddingHorizontal: 14,
-      minHeight: 36,
-      justifyContent: 'center',
-      borderRadius: 18,
-      backgroundColor: colors.softGreen,
-    },
-    usedBtnText: {
-      fontSize: 13,
-      fontFamily: 'Roboto_500Medium',
-      color: colors.greenText,
-    },
-    empty: {
-      textAlign: 'center',
-      paddingVertical: 24,
-      color: colors.muted,
-      fontFamily: 'Roboto_400Regular',
-      fontSize: 13,
-    },
+    safe: { flex: 1, backgroundColor: colors.canvas },
+    center: { alignItems: 'center', justifyContent: 'center' },
+    content: { paddingHorizontal: space.md, paddingBottom: space.xxl },
+    body: { ...t.body, color: colors.textMedium },
+    bodyStrong: { ...t.bodyStrong, color: colors.textDark },
+    row: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.md, paddingVertical: space.sm, minHeight: 64 },
+    divider: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.hairline },
+    titleRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
+    name: { ...t.bodyStrong, color: colors.textDark, flexShrink: 1 },
+    sub: { ...t.caption, color: colors.textMedium, marginTop: 2 },
+    chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs, marginTop: space.sm },
   });
 }

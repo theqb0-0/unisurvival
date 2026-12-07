@@ -1,391 +1,379 @@
-import { Ionicons } from '@expo/vector-icons';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { Check, Plus, ShoppingBasket, X } from 'lucide-react-native';
 import { useCallback, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useLogSheet } from '../../components/log-sheet';
 import { Snackbar } from '../../components/snackbar';
+import { Amount, Button, Card, Chip, Field, Header, IconButton, Segmented, Sheet } from '../../components/ui';
+import { isMissingTable } from '../../lib/debit-orders';
 import { DEV_MOCK } from '../../lib/dev';
-import { ScreenHeader, HeaderAction } from '../../components/screen-header';
-import { PrimaryButton } from '../../components/primary-button';
-import { formatRand, formatShortDate } from '../../lib/format';
+import { loadFood, ShoppingItem } from '../../lib/food-data';
+import { formatRand, parseRand } from '../../lib/format';
+import { FOOD_CATEGORIES, FoodCategory, suggestPortions } from '../../lib/grocery';
+import { loadMoney, summarise } from '../../lib/money-data';
 import { supabase } from '../../lib/supabase';
-import { ThemeColors } from '../../theme/colors';
+import type { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
+import { space, type as t } from '../../theme/tokens';
 
-type ShoppingItem = {
-  id: string;
-  name: string;
-  estimated_price: number | null;
-  purchased: boolean;
-};
+type Mode = 'list' | 'shop';
+type ToPantry = { name: string; category: FoodCategory; portions: number; on: boolean };
 
-const mockShopping: ShoppingItem[] = [
-  { id: '1', name: 'Eggs', estimated_price: 35, purchased: false },
-  { id: '2', name: 'Bread', estimated_price: 20, purchased: false },
-  { id: '3', name: 'Long life milk', estimated_price: 18, purchased: false },
-];
-
-export default function ShoppingListScreen() {
+export default function ShoppingScreen() {
   const router = useRouter();
+  const params = useLocalSearchParams<{ mode?: string }>();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
+  const { openLog } = useLogSheet();
   const [items, setItems] = useState<ShoppingItem[]>([]);
-  const [budgetLeft, setBudgetLeft] = useState<number | null>(null);
+  const [free, setFree] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
-  const [newName, setNewName] = useState('');
-  const [newPrice, setNewPrice] = useState('');
-  const [saving, setSaving] = useState(false);
+  const [mode, setMode] = useState<Mode>(params.mode === 'shop' ? 'shop' : 'list');
+  const [trolley, setTrolley] = useState<Record<string, number>>({});
+  const [name, setName] = useState('');
+  const [price, setPrice] = useState('');
+  const [addError, setAddError] = useState<string | null>(null);
+  const [pricing, setPricing] = useState<ShoppingItem | null>(null);
+  const [priceText, setPriceText] = useState('');
+  const [finishing, setFinishing] = useState(false);
+  const [pantryOffer, setPantryOffer] = useState<ToPantry[] | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
-  const load = async () => {
-    setLoading(true);
-    const { data: { user } } = await supabase.auth.getUser();
-
-    if (!user) {
-      if (!DEV_MOCK) {
-        setLoading(false);
-        router.replace('/onboarding/splash');
-        return;
-      }
-      setItems(mockShopping);
-      setBudgetLeft(500 - 220);
-      setLoading(false);
+  const load = useCallback(async () => {
+    const [food, money] = await Promise.all([loadFood(), loadMoney()]);
+    if (food.signedOut) {
+      router.replace('/onboarding/splash');
       return;
     }
+    if (food.errors.length) setToast(food.errors[0]);
+    setItems(food.shopping);
+    if (money.profile) setFree(summarise(money).free);
+  }, [router]);
 
-    const now = new Date();
-    const [{ data, error }, { data: budgetRow, error: budgetError }] = await Promise.all([
-      supabase
-        .from('shopping_list')
-        .select('*')
-        .eq('user_id', user.id)
-        .order('purchased', { ascending: true })
-        .order('created_at', { ascending: false }),
-      supabase
-        .from('food_budget')
-        .select('budget, spent')
-        .eq('user_id', user.id)
-        .eq('month', now.getMonth() + 1)
-        .eq('year', now.getFullYear())
-        .maybeSingle(),
-    ]);
+  useFocusEffect(
+    useCallback(() => {
+      load().finally(() => setLoading(false));
+    }, [load]),
+  );
 
-    if (error) setToast(error.message);
-    else if (budgetError) setToast(budgetError.message);
-    setItems((data as ShoppingItem[]) || []);
-    if (budgetRow) {
-      setBudgetLeft(budgetRow.budget - budgetRow.spent);
-    } else {
-      setBudgetLeft(null);
-    }
-    setLoading(false);
-  };
-
-  useFocusEffect(useCallback(() => { load(); }, []));
-
-  const unbought = items.filter(i => !i.purchased);
-  const unboughtTotal = unbought.reduce((s, i) => s + (i.estimated_price ?? 0), 0);
+  const signedIn = async () => (await supabase.auth.getUser()).data.user;
 
   const addItem = async () => {
-    if (!newName.trim()) {
-      setToast('Add a name first.');
-      return;
-    }
-    const price = newPrice.trim() ? parseFloat(newPrice) : null;
-    if (newPrice.trim() && Number.isNaN(price)) {
-      setToast('Enter a valid price.');
-      return;
-    }
-
-    setSaving(true);
-    const { data: { user } } = await supabase.auth.getUser();
-
+    const n = name.trim();
+    const p = price.trim() ? parseRand(price) : null;
+    if (!n) return setAddError('Add an item name.');
+    if (p !== null && (!Number.isFinite(p) || p < 0)) return setAddError('Price must be a number.');
+    setAddError(null);
+    const user = await signedIn();
+    let added: ShoppingItem;
     if (!user) {
-      if (DEV_MOCK) {
-        setItems(prev => [...prev, {
-          id: Date.now().toString(),
-          name: newName.trim(),
-          estimated_price: price,
-          purchased: false,
-        }]);
-        setNewName('');
-        setNewPrice('');
-        setToast('Item added.');
-      }
-      setSaving(false);
-      return;
+      if (!DEV_MOCK) return setAddError('Sign in to save your list.');
+      added = { id: `m${Date.now()}`, name: n, estimated_price: p, purchased: false };
+    } else {
+      const { data, error } = await supabase
+        .from('shopping_list')
+        .insert({ user_id: user.id, name: n, estimated_price: p, purchased: false })
+        .select('id, name, estimated_price, purchased')
+        .single();
+      if (error) return setAddError(`Couldn't add that. ${error.message}`);
+      added = data as ShoppingItem;
     }
-
-    const { error } = await supabase.from('shopping_list').insert({
-      user_id: user.id,
-      name: newName.trim(),
-      estimated_price: price,
-      purchased: false,
-    });
-
-    setSaving(false);
-    if (error) {
-      setToast(error.message);
-      return;
-    }
-    setNewName('');
-    setNewPrice('');
-    setToast('Item added.');
-    load();
+    setItems(prev => [...prev, added]);
+    setName('');
+    setPrice('');
+    // In Shop mode, something added with a price is already in the trolley.
+    if (mode === 'shop' && p !== null) setTrolley(prev => ({ ...prev, [added.id]: p }));
   };
 
-  const togglePurchased = async (item: ShoppingItem) => {
-    const next = !item.purchased;
-    const { data: { user } } = await supabase.auth.getUser();
-
-    if (!user) {
-      if (DEV_MOCK) {
-        setItems(prev => prev.map(x => x.id === item.id ? { ...x, purchased: next } : x));
-      }
-      return;
+  const remove = async (item: ShoppingItem) => {
+    const user = await signedIn();
+    if (user) {
+      const { error } = await supabase.from('shopping_list').delete().eq('id', item.id);
+      if (error) return setToast(`Couldn't remove that. ${error.message}`);
     }
-
-    const { error } = await supabase
-      .from('shopping_list')
-      .update({ purchased: next })
-      .eq('id', item.id);
-
-    if (error) {
-      setToast(error.message);
-      return;
-    }
-    load();
+    setItems(prev => prev.filter(i => i.id !== item.id));
+    setTrolley(({ [item.id]: _gone, ...rest }) => rest);
   };
 
-  const deleteItem = async (item: ShoppingItem) => {
-    const { data: { user } } = await supabase.auth.getUser();
+  const tap = (item: ShoppingItem) => {
+    if (trolley[item.id] !== undefined) {
+      setTrolley(({ [item.id]: _gone, ...rest }) => rest);
+      return;
+    }
+    setPricing(item);
+    setPriceText(item.estimated_price != null ? String(item.estimated_price) : '');
+  };
 
-    if (!user) {
-      if (DEV_MOCK) {
-        setItems(prev => prev.filter(x => x.id !== item.id));
+  const confirmPrice = () => {
+    if (!pricing) return;
+    const p = priceText.trim() ? parseRand(priceText) : 0;
+    if (!Number.isFinite(p) || p < 0) return;
+    setTrolley(prev => ({ ...prev, [pricing.id]: p }));
+    setPricing(null);
+  };
+
+  const inTrolley = items.filter(i => trolley[i.id] !== undefined);
+  const total = inTrolley.reduce((s, i) => s + trolley[i.id], 0);
+  const listTotal = items.reduce((s, i) => s + (i.estimated_price ?? 0), 0);
+
+  const finish = async () => {
+    if (inTrolley.length === 0) return;
+    setFinishing(true);
+    const user = await signedIn();
+    const note = `Groceries, ${inTrolley.length} ${inTrolley.length === 1 ? 'item' : 'items'}`;
+    if (user) {
+      const { error: txErr } = await supabase.from('transactions').insert({
+        user_id: user.id,
+        amount: total,
+        category: 'Food',
+        note,
+        type: 'expense',
+        date: new Date().toISOString(),
+      });
+      if (txErr) {
+        setFinishing(false);
+        return setToast(`Couldn't save your spend. ${txErr.message}`);
       }
-      return;
+      const { error: upErr } = await supabase
+        .from('shopping_list')
+        .update({ purchased: true })
+        .in('id', inTrolley.map(i => i.id));
+      if (upErr) setToast(`Spend saved, but the list didn't update. ${upErr.message}`);
+    } else if (!DEV_MOCK) {
+      setFinishing(false);
+      return setToast('Sign in to save your shopping.');
     }
+    setFinishing(false);
+    setItems(prev => prev.filter(i => trolley[i.id] === undefined));
+    setTrolley({});
+    setToast(`Logged ${formatRand(total, { cents: !Number.isInteger(total) })} to Food.`);
+    setPantryOffer(
+      inTrolley.map(i => {
+        const s = suggestPortions(i.name, 1, '');
+        return { name: i.name, category: s.category, portions: s.portions, on: s.category !== 'other' };
+      }),
+    );
+  };
 
-    const { error } = await supabase.from('shopping_list').delete().eq('id', item.id);
-    if (error) {
-      setToast(error.message);
-      return;
+  const addToPantry = async () => {
+    if (!pantryOffer) return;
+    const chosen = pantryOffer.filter(p => p.on);
+    const user = await signedIn();
+    if (user && chosen.length) {
+      const rows = chosen.map(p => ({
+        user_id: user.id,
+        name: p.name,
+        quantity: 1,
+        unit: 'pack',
+        category: p.category,
+        portions_total: p.portions,
+        portions_left: p.portions,
+      }));
+      let { error } = await supabase.from('pantry').insert(rows);
+      if (error && isMissingTable(error)) {
+        ({ error } = await supabase
+          .from('pantry')
+          .insert(rows.map(({ user_id, name: n, quantity, unit }) => ({ user_id, name: n, quantity, unit, days_remaining: 7 }))));
+      }
+      if (error) return setToast(`Couldn't add to your pantry. ${error.message}`);
     }
-    load();
+    setPantryOffer(null);
+    setToast(chosen.length ? `${chosen.length} added to your pantry.` : 'Done.');
   };
 
   if (loading) {
     return (
-      <SafeAreaView style={styles.container}>
-        <ActivityIndicator style={{ flex: 1 }} color={colors.green} />
+      <SafeAreaView style={[styles.safe, styles.center]}>
+        <ActivityIndicator color={colors.green} />
       </SafeAreaView>
     );
   }
 
   return (
-    <SafeAreaView style={styles.container}>
-      <ScreenHeader title="Shopping list" />
-
-      <View style={styles.summaryCard}>
-        <View style={styles.summaryRow}>
-          <Text style={styles.summaryLabel}>Still to buy</Text>
-          <Text style={styles.summaryValue}>{formatRand(unboughtTotal)}</Text>
-        </View>
-        <View style={styles.summaryRow}>
-          <Text style={styles.summaryLabel}>Food budget left</Text>
-          <Text style={styles.summaryValue}>
-            {budgetLeft != null ? `R${budgetLeft.toFixed(0)}` : 'Not set'}
-          </Text>
-        </View>
+    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+      <Header back title={mode === 'shop' ? 'Shop mode' : 'Shopping list'} eyebrow="Food" />
+      <View style={styles.px}>
+        <Segmented
+          accessibilityLabel="List or shop mode"
+          value={mode}
+          onChange={setMode}
+          options={[
+            { value: 'list', label: 'My list' },
+            { value: 'shop', label: 'Shop mode' },
+          ]}
+        />
       </View>
 
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32 }}
-      >
-        <View style={styles.addCard}>
-          <Text style={styles.addTitle}>Add item</Text>
-          <View style={styles.addRow}>
-            <TextInput
-              style={[styles.input, { flex: 1 }]}
-              placeholder="Eggs"
-              placeholderTextColor={colors.muted}
-              value={newName}
-              onChangeText={setNewName}
-            />
-            <TextInput
-              style={styles.priceInput}
-              placeholder="R"
-              placeholderTextColor={colors.muted}
-              keyboardType="numeric"
-              value={newPrice}
-              onChangeText={setNewPrice}
-            />
-          </View>
-          <PrimaryButton label="Add to list" onPress={addItem} loading={saving} style={{ marginTop: 4 }} />
-        </View>
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        {mode === 'shop' ? (
+          <Text style={styles.body}>Tap an item as it goes in your trolley. Check the price on the shelf, then tap Done at the till.</Text>
+        ) : null}
 
-        <View style={styles.card}>
+        <Card padding="none" style={{ marginTop: space.sm }}>
           {items.length === 0 ? (
-            <Text style={styles.empty}>Your list is empty. Add something above.</Text>
+            <Text style={[styles.body, { padding: space.md }]}>Your list is empty. Add what you need below.</Text>
           ) : (
-            items.map((item, i) => (
-              <View
-                key={item.id}
-                style={[styles.row, i === items.length - 1 && { borderBottomWidth: 0 }]}
-              >
-                <TouchableOpacity
-                  style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 }}
-                  onPress={() => togglePurchased(item)}
-                >
-                  <Ionicons
-                    name={item.purchased ? 'checkmark-circle' : 'ellipse-outline'}
-                    size={22}
-                    color={item.purchased ? colors.muted : colors.green}
-                  />
-                  <Text
-                    style={[styles.name, item.purchased && styles.nameBought]}
-                    numberOfLines={2}
-                  >
-                    {item.name}
-                  </Text>
-                  {item.estimated_price != null && (
-                    <Text style={[styles.price, item.purchased && styles.nameBought]}>
-                      {formatRand(item.estimated_price)}
-                    </Text>
+            items.map((item, i) => {
+              const got = trolley[item.id] !== undefined;
+              return (
+                <View key={item.id} style={[styles.row, i < items.length - 1 && styles.divider]}>
+                  {mode === 'shop' ? (
+                    <Pressable
+                      onPress={() => tap(item)}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: got }}
+                      accessibilityLabel={`${item.name}${got ? `, in trolley at ${formatRand(trolley[item.id])}` : ''}`}
+                      style={styles.rowMain}
+                    >
+                      <View style={[styles.box, got && styles.boxOn]}>
+                        {got ? <Check size={18} color={colors.onLime} strokeWidth={3} /> : null}
+                      </View>
+                      <Text style={[styles.name, got && styles.nameDone]} numberOfLines={1}>
+                        {item.name}
+                      </Text>
+                      {got ? (
+                        <Amount value={trolley[item.id]} size="md" cents={!Number.isInteger(trolley[item.id])} />
+                      ) : item.estimated_price != null ? (
+                        <Text style={styles.est}>about {formatRand(item.estimated_price)}</Text>
+                      ) : null}
+                    </Pressable>
+                  ) : (
+                    <View style={styles.rowMain}>
+                      <ShoppingBasket size={20} color={colors.textMedium} />
+                      <Text style={styles.name} numberOfLines={1}>
+                        {item.name}
+                      </Text>
+                      {item.estimated_price != null ? <Amount value={item.estimated_price} size="md" /> : null}
+                      <IconButton Icon={X} label={`Remove ${item.name}`} variant="plain" onPress={() => remove(item)} />
+                    </View>
                   )}
-                </TouchableOpacity>
-                <TouchableOpacity onPress={() => deleteItem(item)} hitSlop={8}>
-                  <Ionicons name="trash-outline" size={18} color={colors.muted} />
-                </TouchableOpacity>
-              </View>
-            ))
+                </View>
+              );
+            })
           )}
+        </Card>
+
+        <View style={styles.addRow}>
+          <View style={{ flex: 2 }}>
+            <Field label={mode === 'shop' ? 'Not on the list?' : 'Add an item'} value={name} onChangeText={setName} placeholder="Like bread" maxLength={40} returnKeyType="next" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Field label="Price" money value={price} onChangeText={setPrice} placeholder="0" maxLength={8} />
+          </View>
         </View>
+        {addError ? <Text style={styles.error}>{addError}</Text> : null}
+        <Button label="Add" icon={Plus} variant="secondary" size="md" style={{ marginTop: space.sm }} onPress={addItem} />
+        {mode === 'list' && listTotal > 0 ? (
+          <Text style={[styles.body, { marginTop: space.md }]}>
+            Your list comes to about {formatRand(listTotal)}
+            {free !== null ? `. You have ${formatRand(free)} free until payday.` : '.'}
+          </Text>
+        ) : null}
+        {mode === 'list' ? (
+          <Button
+            label="Spent on food without a list? Log it"
+            variant="ghost"
+            size="md"
+            style={{ marginTop: space.sm }}
+            onPress={() => openLog({ category: 'Food' })}
+          />
+        ) : null}
       </ScrollView>
-      <Snackbar message={toast} onDismiss={() => setToast(null)} />
+
+      {mode === 'shop' ? (
+        <View style={styles.footer}>
+          <View style={styles.footerRow}>
+            <View>
+              <Text style={styles.footLabel}>In trolley</Text>
+              <Amount value={total} size="lg" cents={!Number.isInteger(total)} />
+            </View>
+            {free !== null ? (
+              <View style={{ alignItems: 'flex-end' }}>
+                <Text style={styles.footLabel}>Free after this</Text>
+                <Amount value={Math.max(0, free - total)} size="lg" tone={free - total >= 0 ? 'positive' : 'muted'} />
+              </View>
+            ) : null}
+          </View>
+          <Button
+            label={inTrolley.length ? `Done shopping, log ${formatRand(total, { cents: !Number.isInteger(total) })}` : 'Tick items as you shop'}
+            block
+            disabled={!inTrolley.length}
+            loading={finishing}
+            onPress={finish}
+          />
+        </View>
+      ) : null}
+
+      <Sheet
+        visible={!!pricing}
+        onClose={() => setPricing(null)}
+        title={pricing ? `${pricing.name} in the trolley` : ''}
+        footer={<Button label="In the trolley" icon={Check} block onPress={confirmPrice} />}
+      >
+        <Field label="Shelf price" money value={priceText} onChangeText={setPriceText} placeholder="0" autoFocus maxLength={8} />
+      </Sheet>
+
+      <Sheet
+        visible={!!pantryOffer}
+        onClose={() => setPantryOffer(null)}
+        title="Add to your pantry?"
+        footer={<Button label="Add to pantry" block onPress={addToPantry} />}
+      >
+        <Text style={styles.body}>So Food can tell you how long it lasts. Portions are a guess, change them in Pantry.</Text>
+        <View style={styles.offerWrap}>
+          {(pantryOffer ?? []).map((p, i) => (
+            <Chip
+              key={p.name}
+              label={`${p.name}, ${p.portions} ${FOOD_CATEGORIES.find(c => c.key === p.category)?.label.toLowerCase()} portions`}
+              selected={p.on}
+              Icon={p.on ? Check : undefined}
+              onPress={() => setPantryOffer(prev => prev && prev.map((x, j) => (j === i ? { ...x, on: !x.on } : x)))}
+            />
+          ))}
+        </View>
+      </Sheet>
+      <Snackbar message={toast} onDismiss={() => setToast(null)} bottom={mode === 'shop' ? 170 : 24} />
     </SafeAreaView>
   );
 }
 
 function createStyles(colors: ThemeColors) {
   return StyleSheet.create({
-    container: { flex: 1, backgroundColor: colors.canvas },
-    header: {
-      flexDirection: 'row',
+    safe: { flex: 1, backgroundColor: colors.canvas },
+    center: { alignItems: 'center', justifyContent: 'center' },
+    px: { paddingHorizontal: space.md },
+    content: { padding: space.md, paddingBottom: space.xxl },
+    body: { ...t.body, color: colors.textMedium },
+    row: { paddingHorizontal: space.md },
+    divider: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.hairline },
+    rowMain: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 56 },
+    box: {
+      width: 28,
+      height: 28,
+      borderRadius: 8,
+      borderWidth: 2,
+      borderColor: colors.inputLine,
       alignItems: 'center',
-      justifyContent: 'space-between',
-      paddingHorizontal: 16,
-      paddingTop: 8,
-      paddingBottom: 8,
+      justifyContent: 'center',
     },
-    headerTitle: { fontSize: 18, fontFamily: 'Roboto_700Bold', color: colors.textDark },
-    summaryCard: {
-      marginHorizontal: 16,
-      marginBottom: 16,
-      padding: 16,
+    boxOn: { backgroundColor: colors.lime, borderColor: colors.lime },
+    name: { ...t.bodyStrong, color: colors.textDark, flex: 1 },
+    nameDone: { color: colors.textMedium },
+    est: { ...t.caption, color: colors.textMedium },
+    addRow: { flexDirection: 'row', gap: space.sm, marginTop: space.sm },
+    error: { ...t.caption, color: colors.danger, marginTop: 4 },
+    footer: {
       backgroundColor: colors.card,
-      borderRadius: 16,
-      borderWidth: 1,
-      borderColor: colors.border,
-      gap: 12,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+      paddingHorizontal: space.md,
+      paddingTop: space.sm,
+      paddingBottom: space.sm,
+      gap: space.sm,
     },
-    summaryRow: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'center',
-    },
-    summaryLabel: {
-      fontSize: 13,
-      fontFamily: 'Roboto_400Regular',
-      color: colors.grey,
-    },
-    summaryValue: {
-      fontSize: 16,
-      fontFamily: 'Roboto_700Bold',
-      color: colors.textDark,
-    },
-    addCard: {
-      backgroundColor: colors.card,
-      borderRadius: 16,
-      borderWidth: 1,
-      borderColor: colors.border,
-      padding: 16,
-      marginBottom: 16,
-    },
-    addTitle: {
-      fontSize: 13,
-      fontFamily: 'Roboto_700Bold',
-      color: colors.textDark,
-      marginBottom: 12,
-    },
-    addRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
-    input: {
-      fontSize: 15,
-      fontFamily: 'Roboto_400Regular',
-      color: colors.textDark,
-      borderBottomWidth: 1,
-      borderBottomColor: colors.hairline,
-      paddingVertical: 8,
-    },
-    priceInput: {
-      width: 72,
-      fontSize: 15,
-      fontFamily: 'Roboto_400Regular',
-      color: colors.textDark,
-      borderBottomWidth: 1,
-      borderBottomColor: colors.hairline,
-      paddingVertical: 8,
-      textAlign: 'right',
-    },
-    addBtn: {
-      marginTop: 16,
-      backgroundColor: colors.green,
-      borderRadius: 12,
-      paddingVertical: 12,
-      alignItems: 'center',
-    },
-    addBtnText: {
-      fontSize: 14,
-      fontFamily: 'Roboto_700Bold',
-      color: colors.onAccent,
-    },
-    card: {
-      backgroundColor: colors.card,
-      borderRadius: 16,
-      borderWidth: 1,
-      borderColor: colors.border,
-      paddingHorizontal: 16,
-    },
-    row: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 8,
-      paddingVertical: 14,
-      borderBottomWidth: 1,
-      borderBottomColor: colors.hairline,
-    },
-    name: { flex: 1, fontSize: 14, fontFamily: 'Roboto_500Medium', color: colors.textDark },
-    nameBought: {
-      textDecorationLine: 'line-through',
-      color: colors.muted,
-    },
-    price: { fontSize: 13, fontFamily: 'Roboto_400Regular', color: colors.grey },
-    empty: {
-      textAlign: 'center',
-      paddingVertical: 24,
-      color: colors.muted,
-      fontFamily: 'Roboto_400Regular',
-      fontSize: 13,
-    },
+    footerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' },
+    footLabel: { ...t.caption, color: colors.textMedium },
+    offerWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs, marginTop: space.sm },
   });
 }

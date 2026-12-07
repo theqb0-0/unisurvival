@@ -5,7 +5,7 @@ import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
 import { fonts, radius } from '../../theme/tokens';
 
-type Variant = 'primary' | 'secondary' | 'ghost' | 'lime';
+type Variant = 'primary' | 'secondary' | 'ghost' | 'lime' | 'onDark';
 type Size = 'lg' | 'md' | 'sm';
 
 type Props = {
@@ -13,7 +13,7 @@ type Props = {
   onPress: () => void;
   /**
    * primary: the one main action (charcoal in light, lime in dark).
-   * secondary: outlined. ghost: text only. lime: on the charcoal hero or splash.
+   * secondary: outlined. ghost: text only. lime: on the charcoal hero or splash. onDark: text only, on charcoal.
    */
   variant?: Variant;
   size?: Size;
@@ -49,6 +49,7 @@ export function Button({
     secondary: colors.textDark,
     ghost: colors.textDark,
     lime: colors.onLime,
+    onDark: colors.heroText,
   }[variant];
 
   return (
@@ -99,6 +100,7 @@ function createStyles(colors: ThemeColors) {
     secondary: { backgroundColor: 'transparent', borderWidth: 1, borderColor: colors.border },
     ghost: { backgroundColor: 'transparent' },
     lime: { backgroundColor: colors.lime },
+    onDark: { backgroundColor: 'transparent' },
     disabled: { opacity: 0.4 },
     pressed: { opacity: 0.85, transform: [{ scale: 0.98 }] },
     label: { fontFamily: fonts.medium },

@@ -1,392 +1,323 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { ChefHat, Package, Plus, ShoppingBasket, TriangleAlert } from 'lucide-react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useLogSheet } from '../../components/log-sheet';
 import { Snackbar } from '../../components/snackbar';
-import { DEV_MOCK } from '../../lib/dev';
+import {
+  Amount,
+  Button,
+  Card,
+  Header,
+  Hero,
+  IconTile,
+  ListRow,
+  Pill,
+  SectionHeader,
+  Segmented,
+  Sheet,
+} from '../../components/ui';
 import { formatRand } from '../../lib/format';
-
-/** Receipt scan stays hidden until the app flow is built (backend exists). */
-const SHOW_RECEIPT_SCAN = false;
+import { addToShopping, FoodData, loadFood } from '../../lib/food-data';
+import { Combo, combos, foodRunway, itemDaysLeft, needLabel, slotNow } from '../../lib/grocery';
 import { supabase } from '../../lib/supabase';
-import { ThemeColors } from '../../theme/colors';
+import type { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
+import { space, type as t } from '../../theme/tokens';
 
-const mockMeals = [
-  { id: '1', slot: 'Breakfast', meal_name: 'Oats with banana' },
-  { id: '2', slot: 'Lunch', meal_name: 'Peanut butter sandwich' },
-  { id: '3', slot: 'Dinner', meal_name: 'Rice and canned beans' },
-];
+const SLOT_LABEL = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', any: 'Any time' } as const;
+const SLOT_NOW = { breakfast: 'This morning', lunch: 'For lunch', dinner: 'Tonight' } as const;
 
-const mockShopping = [
-  { id: '1', name: 'Eggs', estimated_price: 35, purchased: false },
-  { id: '2', name: 'Bread', estimated_price: 20, purchased: false },
-  { id: '3', name: 'Long life milk', estimated_price: 18, purchased: false },
-];
-
-const mockPantry = [
-  { id: '1', name: 'Oats', days_remaining: 3 },
-  { id: '2', name: 'Cooking oil', days_remaining: 5 },
-];
-
-export default function GroceryScreen() {
+export default function FoodScreen() {
   const router = useRouter();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const [meals, setMeals] = useState<any[]>([]);
-  const [shopping, setShopping] = useState<any[]>([]);
-  const [pantryAlerts, setPantryAlerts] = useState<any[]>([]);
-  const [foodBudget, setFoodBudget] = useState<any>(null);
+  const { version } = useLogSheet();
+  const [data, setData] = useState<FoodData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [recipe, setRecipe] = useState<Combo | null>(null);
 
-  const loadData = async () => {
-    setLoading(true);
-
-    const { data: { user } } = await supabase.auth.getUser();
-
-    if (!user) {
-      if (!DEV_MOCK) {
-        setLoading(false);
-        router.replace('/onboarding/splash');
-        return;
-      }
-      setMeals(mockMeals);
-      setShopping(mockShopping);
-      setPantryAlerts(mockPantry);
-      setFoodBudget({ budget: 500, spent: 220 });
-      setLoading(false);
+  const load = useCallback(async () => {
+    const d = await loadFood();
+    if (d.signedOut) {
+      router.replace('/onboarding/splash');
       return;
     }
+    if (d.errors.length) setToast(d.errors[0]);
+    setData(d);
+  }, [router]);
 
-    const today = new Date().toISOString().split('T')[0];
-    const now = new Date();
-
-    const [mealsRes, shoppingRes, pantryRes, budgetRes] = await Promise.all([
-      supabase
-        .from('meal_plans')
-        .select('*')
-        .eq('user_id', user.id)
-        .eq('date', today)
-        .order('slot'),
-      supabase
-        .from('shopping_list')
-        .select('*')
-        .eq('user_id', user.id)
-        .eq('purchased', false)
-        .order('created_at', { ascending: false }),
-      supabase
-        .from('pantry')
-        .select('*')
-        .eq('user_id', user.id)
-        .lte('days_remaining', 5)
-        .order('days_remaining'),
-      supabase
-        .from('food_budget')
-        .select('*')
-        .eq('user_id', user.id)
-        .eq('month', now.getMonth() + 1)
-        .eq('year', now.getFullYear())
-        .single(),
-    ]);
-
-    const budgetMissing = budgetRes.error?.code === 'PGRST116';
-    if (mealsRes.error || shoppingRes.error || pantryRes.error || (budgetRes.error && !budgetMissing)) {
-      setToast("Some grocery details didn't load. Check your connection.");
-    }
-    setMeals(mealsRes.data || []);
-    setShopping(shoppingRes.data || []);
-    setPantryAlerts(pantryRes.data || []);
-    setFoodBudget(budgetRes.data);
-    setLoading(false);
-  };
-
-  useFocusEffect(useCallback(() => { loadData(); }, []));
-
-  const handleMarkPurchased = async (item: any) => {
-    const { data: { user } } = await supabase.auth.getUser();
-
-    if (!user) {
-      setShopping(prev => prev.filter(s => s.id !== item.id));
-      return;
-    }
-
-    const { error } = await supabase
-      .from('shopping_list')
-      .update({ purchased: true })
-      .eq('id', item.id);
-
-    if (error) {
-      setToast(`Couldn't tick that off. ${error.message}`);
-      return;
-    }
-    setToast(`${item.name} bought.`);
-    loadData();
-  };
-
-  const budgetLeft = foodBudget
-    ? foodBudget.budget - foodBudget.spent
-    : 0;
-
-  const shoppingTotal = shopping.reduce(
-    (sum, s) => sum + (s.estimated_price || 0), 0
+  useFocusEffect(
+    useCallback(() => {
+      load().finally(() => setLoading(false));
+    }, [load]),
   );
+  useEffect(() => {
+    if (version > 0) load();
+  }, [version, load]);
 
-  if (loading) {
+  const slot = slotNow();
+  const view = useMemo(() => {
+    if (!data) return null;
+    const stocked = data.pantry.filter(i => (i.portions_left ?? 0) > 0);
+    const low = stocked
+      .map(i => ({ item: i, days: itemDaysLeft(i, stocked, data.mealsPerDay) }))
+      .filter(x => x.days !== null && x.days <= 2);
+    return {
+      runway: foodRunway(stocked, data.mealsPerDay),
+      low,
+      combos: combos(data.ideas, stocked, slot),
+      stocked,
+      listTotal: data.shopping.reduce((s, x) => s + (x.estimated_price ?? 0), 0),
+    };
+  }, [data, slot]);
+
+  if (loading || !data || !view) {
     return (
-      <SafeAreaView style={styles.container}>
-        <ActivityIndicator style={{ flex: 1 }} color={colors.green} />
+      <SafeAreaView style={[styles.safe, styles.center]}>
+        <ActivityIndicator color={colors.green} />
       </SafeAreaView>
     );
   }
 
+  const setMeals = async (n: number) => {
+    setData({ ...data, mealsPerDay: n });
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return;
+    const { error } = await supabase.from('profiles').update({ meals_per_day: n }).eq('id', user.id);
+    if (error) setToast(`Couldn't save meals a day. ${error.message}`);
+  };
+
+  const add = async (names: string[]) => {
+    const err = await addToShopping(names, data.shopping);
+    if (err) return setToast(err);
+    setToast(names.length === 1 ? `${names[0]} added to your list.` : `${names.length} items added to your list.`);
+    const { data: { user } } = await supabase.auth.getUser();
+    if (user) load();
+    else
+      setData({
+        ...data,
+        shopping: [
+          ...data.shopping,
+          ...names.map((n, i) => ({ id: `new-${Date.now()}-${i}`, name: n, estimated_price: null, purchased: false })),
+        ],
+      });
+  };
+
+  const { runway } = view;
+
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <Text style={styles.headerTitle} accessibilityRole="header">Food</Text>
-      </View>
-
-      <ScrollView showsVerticalScrollIndicator={false}>
-
-        <View style={styles.budgetArea}>
-          <Text style={styles.budgetAmount}>
-            {formatRand(budgetLeft)}
-          </Text>
-          <Text style={styles.budgetSub}>
-            food budget left this month
-          </Text>
+    <SafeAreaView style={styles.safe} edges={['top']}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            tintColor={colors.green}
+            onRefresh={async () => {
+              setRefreshing(true);
+              await load();
+              setRefreshing(false);
+            }}
+          />
+        }
+      >
+        <View style={styles.headerWrap}>
+          <Header eyebrow={`${formatRand(data.foodSpent)} on food since payday`} title="Food" />
         </View>
 
-        <View style={styles.section}>
-          <View style={styles.sectionRow}>
-            <Text style={styles.sectionTitle}>Today's meals</Text>
-          </View>
-
-          <View style={styles.listCard}>
-          {meals.length === 0 ? (
-            <Text style={styles.emptyText}>
-              No meals planned for today yet.
+        {data.needsMigration ? (
+          <Card style={{ marginBottom: space.md }}>
+            <Text style={styles.bodyStrong}>Food needs one database update</Text>
+            <Text style={[styles.body, { marginTop: 4 }]}>
+              Run supabase/migrations/20261207_grocery_v1.sql in the Supabase SQL editor, then pull down to refresh. Until then
+              the numbers below are estimates.
             </Text>
+          </Card>
+        ) : null}
+
+        <Hero>
+          <Text style={styles.heroSub}>Your food covers about</Text>
+          {runway.days === null ? (
+            <>
+              <Text style={styles.heroBig}>Stock up</Text>
+              <Text style={styles.heroSub}>Add a staple like rice, pap or bread to see how long your food lasts.</Text>
+            </>
           ) : (
-            meals.map((meal, i) => (
-              <View
-                key={meal.id}
-                style={[
-                  styles.mealRow,
-                  i === meals.length - 1 && { borderBottomWidth: 0 },
-                ]}
-              >
-                <Text style={styles.mealSlot}>{meal.slot}</Text>
-                <Text style={styles.mealName}>{meal.meal_name}</Text>
-              </View>
-            ))
+            <>
+              <Text style={styles.heroBig}>
+                {runway.days} {runway.days === 1 ? 'day' : 'days'}
+              </Text>
+              <Text style={styles.heroSub}>
+                {runway.limiting === 'staples' ? 'Staples run low first.' : 'Sides run low first: protein, veg and fruit.'}{' '}
+                Estimate, still learning how you eat.
+              </Text>
+            </>
           )}
-          </View>
-        </View>
+          <Text style={[styles.heroSub, { marginTop: space.md, marginBottom: 6 }]}>Meals a day</Text>
+          <Segmented
+            accessibilityLabel="Meals a day"
+            value={String(data.mealsPerDay)}
+            onChange={v => setMeals(Number(v))}
+            options={['2', '3', '4'].map(v => ({ value: v, label: v }))}
+          />
+        </Hero>
 
-        <View style={styles.cardsRow}>
-          <TouchableOpacity
-            style={styles.accessCard}
-            activeOpacity={0.8}
-            onPress={() => router.push('/grocery/shopping')}
-            accessibilityRole="button"
-          >
-            <Ionicons name="list-outline" size={24} color={colors.green} />
-            <Text style={styles.accessCardTitle}>Shopping list</Text>
-            <Text style={styles.accessCardSub}>
-              {shopping.length} {shopping.length === 1 ? 'item' : 'items'} · about {formatRand(shoppingTotal)}
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.accessCard}
-            activeOpacity={0.8}
-            onPress={() => router.push('/grocery/pantry')}
-            accessibilityRole="button"
-          >
-            <Ionicons name="cube-outline" size={24} color={colors.green} />
-            <Text style={styles.accessCardTitle}>Pantry</Text>
-            <Text style={styles.accessCardSub}>
-              {pantryAlerts.length > 0
-                ? `${pantryAlerts.length} running low`
-                : 'All stocked up'
-              }
-            </Text>
-          </TouchableOpacity>
-        </View>
-
-        {shopping.length > 0 && (
-          <View style={styles.section}>
-            <Text style={[styles.sectionTitle, { marginBottom: 16 }]}>Next shop</Text>
-            <View style={styles.listCard}>
-            {shopping.slice(0, 3).map((item, i) => (
-              <View
-                key={item.id}
-                style={[
-                  styles.shopRow,
-                  i === Math.min(shopping.length, 3) - 1 && { borderBottomWidth: 0 },
-                ]}
-              >
-                <TouchableOpacity
-                  onPress={() => handleMarkPurchased(item)}
-                  hitSlop={10}
-                  accessibilityRole="checkbox"
-                  accessibilityState={{ checked: false }}
-                  accessibilityLabel={`Mark ${item.name} as bought`}
-                >
-                  <Ionicons
-                    name="ellipse-outline"
-                    size={24}
-                    color={colors.green}
-                  />
-                </TouchableOpacity>
-                <Text style={styles.shopName}>{item.name}</Text>
-                <Text style={styles.shopPrice}>
-                  {item.estimated_price ? `about ${formatRand(item.estimated_price)}` : ''}
+        {view.low.length > 0 ? (
+          <Card style={{ marginTop: space.md }} background={colors.tint}>
+            <View style={styles.bannerRow}>
+              <IconTile Icon={TriangleAlert} tone="transport" size={36} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.bodyStrong}>Running low</Text>
+                <Text style={styles.body} numberOfLines={2}>
+                  {view.low.map(x => x.item.name).join(', ')}
                 </Text>
               </View>
-            ))}
             </View>
-          </View>
-        )}
+            <Button
+              label="Add them to my list"
+              size="sm"
+              variant="secondary"
+              style={{ marginTop: space.sm }}
+              onPress={() => add(view.low.map(x => x.item.name))}
+            />
+          </Card>
+        ) : null}
 
-        {SHOW_RECEIPT_SCAN && (
-        <TouchableOpacity
-          style={styles.scanCard}
-          onPress={() => setToast('Receipt scan is parked until camera OCR is ready.')}
-        >
-          <Ionicons name="camera-outline" size={24} color={colors.onDeep} />
-          <View style={styles.scanText}>
-            <Text style={styles.scanTitle}>Scan a receipt</Text>
-            <Text style={styles.scanSub}>
-              Coming later. Updates pantry and budget when live.
+        <SectionHeader title={`${SLOT_NOW[slot as keyof typeof SLOT_NOW] ?? 'Now'}, you can make`} />
+        {view.combos.makeable.length === 0 ? (
+          <Card>
+            <Text style={styles.body}>
+              Nothing from the meal list fits what's in your pantry yet. Add what you have, or see what's one thing short.
             </Text>
-          </View>
-          <Ionicons name="chevron-forward" size={16} color={colors.onDeep} />
-        </TouchableOpacity>
+          </Card>
+        ) : (
+          <Card padding="none">
+            {view.combos.makeable.slice(0, 4).map((c, i, arr) => (
+              <ListRow
+                key={c.idea.id}
+                title={c.idea.name}
+                subtitle={`${SLOT_LABEL[c.idea.slot]}${c.idea.est_cost ? ` · about ${formatRand(c.idea.est_cost)}` : ''}`}
+                Icon={ChefHat}
+                tone="food"
+                chevron
+                onPress={() => setRecipe(c)}
+                divider={i < arr.length - 1}
+              />
+            ))}
+          </Card>
         )}
-        <View style={{ height: 32 }} />
 
+        {view.combos.almost.length > 0 ? (
+          <>
+            <SectionHeader title="One thing short" />
+            <Card padding="none">
+              {view.combos.almost.slice(0, 3).map((c, i, arr) => {
+                const need = needLabel(c.missing[0]);
+                return (
+                  <ListRow
+                    key={c.idea.id}
+                    title={c.idea.name}
+                    subtitle={`Needs ${need.toLowerCase()}`}
+                    Icon={ChefHat}
+                    tone="other"
+                    trailing={<Button label="+ List" size="sm" variant="secondary" onPress={() => add([need])} />}
+                    divider={i < arr.length - 1}
+                  />
+                );
+              })}
+            </Card>
+          </>
+        ) : null}
+
+        <SectionHeader title="Shopping and pantry" />
+        <Card padding="none">
+          <ListRow
+            title="Shopping list"
+            subtitle={
+              data.shopping.length === 0
+                ? 'Empty'
+                : `${data.shopping.length} ${data.shopping.length === 1 ? 'item' : 'items'}${view.listTotal ? `, about ${formatRand(view.listTotal)}` : ''}`
+            }
+            Icon={ShoppingBasket}
+            tone="lime"
+            chevron
+            onPress={() => router.push('/grocery/shopping')}
+          />
+          <ListRow
+            title="Pantry"
+            subtitle={`${view.stocked.length} ${view.stocked.length === 1 ? 'item' : 'items'} in stock`}
+            Icon={Package}
+            tone="food"
+            trailing={view.low.length ? <Pill label={`${view.low.length} low`} tone="tight" /> : undefined}
+            chevron
+            onPress={() => router.push('/grocery/pantry')}
+            divider={false}
+          />
+        </Card>
+        <Button
+          label="Go shopping"
+          icon={ShoppingBasket}
+          block
+          style={{ marginTop: space.md }}
+          onPress={() => router.push({ pathname: '/grocery/shopping', params: { mode: 'shop' } })}
+          accessibilityHint="Opens Shop mode: tick items as they go in your trolley and watch the total"
+        />
+        <Button
+          label="Add to pantry"
+          icon={Plus}
+          variant="ghost"
+          block
+          onPress={() => router.push({ pathname: '/grocery/pantry', params: { add: '1' } })}
+        />
       </ScrollView>
-      <Snackbar message={toast} onDismiss={() => setToast(null)} />
+
+      <Sheet
+        visible={!!recipe}
+        onClose={() => setRecipe(null)}
+        title={recipe?.idea.name}
+        footer={<Button label="Done" block onPress={() => setRecipe(null)} />}
+      >
+        {recipe ? (
+          <>
+            {recipe.idea.est_cost ? (
+              <View style={styles.inline}>
+                <Text style={styles.body}>About</Text>
+                <Amount value={recipe.idea.est_cost} size="md" />
+                <Text style={styles.body}>a plate</Text>
+              </View>
+            ) : null}
+            <Text style={[styles.bodyStrong, { marginTop: space.sm }]}>You'll use</Text>
+            <Text style={styles.body}>{recipe.idea.needs.map(needLabel).join(', ')}</Text>
+            {recipe.idea.steps ? (
+              <>
+                <Text style={[styles.bodyStrong, { marginTop: space.sm }]}>How</Text>
+                <Text style={styles.body}>{recipe.idea.steps}</Text>
+              </>
+            ) : null}
+          </>
+        ) : null}
+      </Sheet>
+      <Snackbar message={toast} onDismiss={() => setToast(null)} bottom={110} />
     </SafeAreaView>
   );
 }
 
 function createStyles(colors: ThemeColors) {
   return StyleSheet.create({
-    container: { flex: 1, backgroundColor: colors.canvas },
-    header: {
-      flexDirection: 'row', justifyContent: 'space-between',
-      alignItems: 'center', paddingHorizontal: 16,
-      paddingTop: 16, paddingBottom: 8,
-    },
-    headerTitle: {
-      fontSize: 22, fontFamily: 'Roboto_700Bold', color: colors.textDark,
-    },
-    budgetArea: {
-      paddingHorizontal: 16, paddingTop: 16, paddingBottom: 8,
-    },
-    budgetAmount: {
-      fontSize: 44, fontFamily: 'Roboto_700Bold',
-      color: colors.textDark, letterSpacing: -1,
-    },
-    budgetSub: {
-      fontSize: 13, fontFamily: 'Roboto_400Regular',
-      color: colors.grey, marginTop: 4,
-    },
-    section: { paddingHorizontal: 16, marginTop: 32 },
-    sectionRow: {
-      flexDirection: 'row', justifyContent: 'space-between',
-      alignItems: 'center', marginBottom: 16,
-    },
-    sectionTitle: {
-      fontSize: 15, fontFamily: 'Roboto_700Bold', color: colors.textDark,
-    },
-    listCard: {
-      backgroundColor: colors.card, borderRadius: 16, paddingHorizontal: 16,
-      borderWidth: 1, borderColor: colors.border,
-    },
-    mealRow: {
-      flexDirection: 'row', alignItems: 'center', gap: 12,
-      paddingVertical: 16, borderBottomWidth: 1,
-      borderBottomColor: colors.hairline,
-    },
-    mealSlot: {
-      width: 72, fontSize: 13, fontFamily: 'Roboto_400Regular',
-      color: colors.grey,
-    },
-    mealName: {
-      flex: 1, fontSize: 14, fontFamily: 'Roboto_500Medium', color: colors.textDark,
-    },
-    cardsRow: {
-      flexDirection: 'row',
-      alignItems: 'stretch',
-      gap: 16,
-      paddingHorizontal: 16,
-      marginTop: 32,
-    },
-    accessCard: {
-      flex: 1,
-      minWidth: 0,
-      backgroundColor: colors.card,
-      borderWidth: 1,
-      borderColor: colors.border,
-      borderRadius: 16,
-      paddingVertical: 16,
-      paddingHorizontal: 12,
-      gap: 8,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    accessCardTitle: {
-      fontSize: 14,
-      fontFamily: 'Roboto_700Bold',
-      color: colors.textDark,
-      textAlign: 'center',
-    },
-    accessCardSub: {
-      fontSize: 12,
-      fontFamily: 'Roboto_400Regular',
-      color: colors.grey,
-      textAlign: 'center',
-      lineHeight: 16,
-    },
-    shopRow: {
-      flexDirection: 'row', alignItems: 'center', gap: 12,
-      paddingVertical: 16, borderBottomWidth: 1,
-      borderBottomColor: colors.hairline,
-    },
-    shopName: {
-      flex: 1, fontSize: 14, fontFamily: 'Roboto_500Medium', color: colors.textDark,
-    },
-    shopPrice: {
-      fontSize: 13, fontFamily: 'Roboto_400Regular', color: colors.grey,
-    },
-    scanCard: {
-      flexDirection: 'row', alignItems: 'center', gap: 12,
-      backgroundColor: colors.deep, borderRadius: 16, padding: 16,
-      marginHorizontal: 16, marginTop: 24, marginBottom: 32,
-      borderWidth: 1, borderColor: colors.border,
-    },
-    scanText: { flex: 1 },
-    scanTitle: {
-      fontSize: 13, fontFamily: 'Roboto_700Bold', color: colors.onDeep,
-    },
-    scanSub: {
-      fontSize: 12, fontFamily: 'Roboto_400Regular',
-      color: colors.onDeepMuted, marginTop: 4,
-    },
-    emptyText: {
-      fontSize: 14, fontFamily: 'Roboto_400Regular',
-      color: colors.muted, paddingVertical: 20, lineHeight: 20, textAlign: 'center',
-    },
+    safe: { flex: 1, backgroundColor: colors.canvas },
+    center: { alignItems: 'center', justifyContent: 'center' },
+    content: { paddingHorizontal: space.md, paddingBottom: space.xxl },
+    headerWrap: { marginHorizontal: -space.md },
+    heroSub: { ...t.label, color: colors.heroMuted },
+    heroBig: { ...t.hero, color: colors.lime },
+    body: { ...t.body, color: colors.textMedium },
+    bodyStrong: { ...t.bodyStrong, color: colors.textDark },
+    bannerRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+    inline: { flexDirection: 'row', alignItems: 'baseline', gap: 6 },
   });
 }

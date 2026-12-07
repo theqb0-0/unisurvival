@@ -1,562 +1,641 @@
-import { Ionicons } from '@expo/vector-icons';
-import { useFocusEffect } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
 import {
-  ActivityIndicator,
-  Alert,
-  Modal,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+  ArrowDownLeft,
+  ArrowUpRight,
+  CalendarDays,
+  HandCoins,
+  PiggyBank,
+  Plus,
+  Repeat,
+  Target,
+} from 'lucide-react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { PrimaryButton } from '../../components/primary-button';
+import { useLogSheet } from '../../components/log-sheet';
 import { Snackbar } from '../../components/snackbar';
-import { DEV_MOCK } from '../../lib/dev';
-import { formatRand } from '../../lib/format';
+import {
+  Amount,
+  Bar,
+  Button,
+  Card,
+  Chip,
+  Field,
+  Header,
+  Hero,
+  IconButton,
+  ListRow,
+  Segmented,
+  Sheet,
+} from '../../components/ui';
+import type { TileTone } from '../../components/ui';
+import { CATEGORIES, categoryFor } from '../../lib/categories';
+import { isoDate } from '../../lib/cycle';
+import { DebitOrder } from '../../lib/debit-orders';
+import { formatRand, formatShortDate, ordinal, parseRand } from '../../lib/format';
+import { Debt, loadMoney, MoneyData, summarise, UpcomingItem } from '../../lib/money-data';
 import { supabase } from '../../lib/supabase';
-import { ThemeColors } from '../../theme/colors';
+import type { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
+import { space, type as t } from '../../theme/tokens';
 
-const mockDebts = [
-  { id: '1', name: 'Nandi', detail: 'Borrowed for groceries · 8 days ago', amount: 150, direction: 'i_owe', settled: false },
-  { id: '2', name: 'Payflex', detail: 'Woolworths order · Due 15 Dec', amount: 200, direction: 'i_owe', settled: false },
-  { id: '3', name: 'Thabo', detail: 'Covered his lunch · 3 days ago', amount: 80, direction: 'owed_to_me', settled: false },
-];
+type View_ = 'upcoming' | 'debts' | 'orders';
 
-type Styles = ReturnType<typeof createStyles>;
+const TASK_LOOK: Record<string, { Icon: typeof HandCoins; tone: TileTone; verb: string }> = {
+  pay: { Icon: HandCoins, tone: 'transport', verb: 'Pay by' },
+  save: { Icon: PiggyBank, tone: 'social', verb: 'Save by' },
+  plan: { Icon: Target, tone: 'data', verb: 'Plan for' },
+};
 
-function Avatar({
-  name,
-  isStore,
-  styles,
-  colors,
-}: {
-  name: string;
-  isStore?: boolean;
-  styles: Styles;
-  colors: ThemeColors;
-}) {
-  return (
-    <View style={[styles.avatar, isStore && styles.avatarStore]}>
-      {isStore
-        ? <Ionicons name="storefront-outline" size={14} color={colors.grey} />
-        : <Text style={styles.avatarText}>{name[0]?.toUpperCase()}</Text>
-      }
-    </View>
-  );
+function lookFor(u: UpcomingItem) {
+  if (u.kind === 'task') return TASK_LOOK[u.type] ?? TASK_LOOK.plan;
+  return { Icon: Repeat, tone: categoryFor(u.type).key as TileTone, verb: 'Debit order,' };
 }
 
-export default function DebtsScreen() {
-  const { colors } = useTheme();
+type Confirm =
+  | { kind: 'settle'; debt: Debt }
+  | { kind: 'remove-order'; order: DebitOrder }
+  | null;
+
+export default function MoneyScreen() {
+  const router = useRouter();
+  const { colors, cats } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const [debts, setDebts] = useState<any[]>([]);
+  const { version } = useLogSheet();
+  const [data, setData] = useState<MoneyData | null>(null);
   const [loading, setLoading] = useState(true);
-  const [modalVisible, setModalVisible] = useState(false);
-  const [newName, setNewName] = useState('');
-  const [newAmount, setNewAmount] = useState('');
-  const [newDetail, setNewDetail] = useState('');
-  const [newDirection, setNewDirection] = useState<'i_owe' | 'owed_to_me'>('i_owe');
-  const [saving, setSaving] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [tab, setTab] = useState<View_>('upcoming');
   const [toast, setToast] = useState<string | null>(null);
-  const [formError, setFormError] = useState<string | null>(null);
+  const [debtSheet, setDebtSheet] = useState(false);
+  const [orderSheet, setOrderSheet] = useState(false);
+  const [confirm, setConfirm] = useState<Confirm>(null);
+  const [busy, setBusy] = useState(false);
 
-  const loadDebts = async () => {
-    setLoading(true);
-
-    const { data: { user } } = await supabase.auth.getUser();
-
-    if (!user) {
-      setDebts(DEV_MOCK ? mockDebts : []);
-      setLoading(false);
+  const load = useCallback(async () => {
+    const d = await loadMoney();
+    if (d.signedOut) {
+      router.replace('/onboarding/splash');
       return;
     }
+    if (d.errors.length) setToast(d.errors[0]);
+    setData(d);
+  }, [router]);
 
-    const { data, error } = await supabase
-      .from('debts')
-      .select('*')
-      .eq('user_id', user.id)
-      .eq('settled', false)
-      .order('created_at', { ascending: false });
+  useFocusEffect(
+    useCallback(() => {
+      load().finally(() => setLoading(false));
+    }, [load]),
+  );
+  useEffect(() => {
+    if (version > 0) load();
+  }, [version, load]);
 
-    if (error) setToast("Couldn't load your debts. Check your connection.");
-    setDebts(data || []);
-    setLoading(false);
-  };
+  const view = useMemo(() => (data ? summarise(data) : null), [data]);
 
-  useFocusEffect(useCallback(() => { loadDebts(); }, []));
-
-  const iOwe = debts.filter(d => d.direction === 'i_owe');
-  const owedToMe = debts.filter(d => d.direction === 'owed_to_me');
-  const totalIOwe = iOwe.reduce((sum, d) => sum + d.amount, 0);
-  const totalOwed = owedToMe.reduce((sum, d) => sum + d.amount, 0);
-  const net = totalOwed - totalIOwe;
-
-  const handleSettle = async (debt: any) => {
-    Alert.alert(
-      'Settle up',
-      `Mark ${formatRand(debt.amount)} with ${debt.name} as settled?`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Yes, settled',
-          onPress: async () => {
-            const { data: { user } } = await supabase.auth.getUser();
-            if (!user) {
-              setDebts(prev => prev.filter(d => d.id !== debt.id));
-              return;
-            }
-            const { error } = await supabase
-              .from('debts')
-              .update({ settled: true })
-              .eq('id', debt.id);
-            if (error) {
-              setToast(`Couldn't settle that. ${error.message}`);
-              return;
-            }
-            setToast(`Settled with ${debt.name}.`);
-            loadDebts();
-          },
-        },
-      ]
-    );
-  };
-
-  const handleAddDebt = async () => {
-    const amountValue = parseFloat(newAmount.replace(',', '.'));
-    if (!newName.trim()) {
-      setFormError('Add a name.');
-      return;
-    }
-    if (!Number.isFinite(amountValue) || amountValue <= 0) {
-      setFormError('Add an amount above R0.');
-      return;
-    }
-    setFormError(null);
-
-    setSaving(true);
-
-    const { data: { user } } = await supabase.auth.getUser();
-
-    if (!user) {
-      const mock = {
-        id: Date.now().toString(),
-        name: newName,
-        amount: amountValue,
-        direction: newDirection,
-        detail: newDetail || 'Just added',
-        settled: false,
-      };
-      setDebts(prev => [...prev, mock]);
-      resetModal();
-      return;
-    }
-
-    const { error } = await supabase.from('debts').insert({
-      user_id: user.id,
-      name: newName.trim(),
-      amount: amountValue,
-      direction: newDirection,
-      detail: newDetail.trim() || null,
-      settled: false,
-    });
-
-    setSaving(false);
-    if (error) {
-      setFormError(`Couldn't save. ${error.message}`);
-      return;
-    }
-    resetModal();
-    loadDebts();
-  };
-
-  const resetModal = () => {
-    setNewName('');
-    setNewAmount('');
-    setNewDetail('');
-    setNewDirection('i_owe');
-    setFormError(null);
-    setSaving(false);
-    setModalVisible(false);
-  };
-
-  if (loading) {
+  if (loading || !data || !view) {
     return (
-      <SafeAreaView style={styles.container}>
-        <ActivityIndicator style={{ flex: 1 }} color={colors.green} />
+      <SafeAreaView style={[styles.safe, styles.center]}>
+        <ActivityIndicator color={colors.green} />
       </SafeAreaView>
     );
   }
 
+  const isMock = async () => !(await supabase.auth.getUser()).data.user;
+
+  const doConfirm = async () => {
+    if (!confirm) return;
+    setBusy(true);
+    if (await isMock()) {
+      if (confirm.kind === 'settle') setData({ ...data, debts: data.debts.filter(d => d.id !== confirm.debt.id) });
+      else setData({ ...data, orders: data.orders.filter(o => o.id !== confirm.order.id) });
+      setBusy(false);
+      setConfirm(null);
+      return;
+    }
+    const { error } =
+      confirm.kind === 'settle'
+        ? await supabase.from('debts').update({ settled: true }).eq('id', confirm.debt.id)
+        : await supabase.from('debit_orders').update({ active: false }).eq('id', confirm.order.id);
+    setBusy(false);
+    if (error) {
+      setToast(`Couldn't save that. ${error.message}`);
+      return;
+    }
+    setToast(confirm.kind === 'settle' ? `Settled with ${confirm.debt.name}.` : `${confirm.order.name} removed.`);
+    setConfirm(null);
+    load();
+  };
+
+  const iOwe = data.debts.filter(d => d.direction === 'i_owe');
+  const owedToMe = data.debts.filter(d => d.direction === 'owed_to_me');
+  const now = new Date();
+  const month = now.toLocaleString('en-ZA', { month: 'long' });
+
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <Text style={styles.headerTitle} accessibilityRole="header">Money</Text>
-        <TouchableOpacity
-          style={styles.addBtn}
-          onPress={() => setModalVisible(true)}
-          accessibilityRole="button"
-          accessibilityLabel="Add a debt"
-        >
-          <Ionicons name="add" size={18} color={colors.greenText} />
-          <Text style={styles.addBtnText}>Add</Text>
-        </TouchableOpacity>
-      </View>
-
-      <ScrollView showsVerticalScrollIndicator={false}>
-
-        <View style={styles.summaryCard}>
-          <View style={styles.summaryRow}>
-            <View>
-              <Text style={styles.summaryLabel}>I owe</Text>
-              <Text style={[styles.summaryAmount, { color: colors.grey }]}>
-                {formatRand(totalIOwe)}
-              </Text>
-            </View>
-            <View style={styles.summaryDivider} />
-            <View style={{ alignItems: 'flex-end' }}>
-              <Text style={styles.summaryLabel}>Owed to me</Text>
-              <Text style={[styles.summaryAmount, { color: colors.greenText }]}>
-                {formatRand(totalOwed)}
-              </Text>
-            </View>
-          </View>
-          <View style={styles.summaryNet}>
-            <Text style={styles.summaryNetLabel}>Net position</Text>
-            <Text style={styles.summaryNetValue}>
-              {net >= 0
-                ? `${formatRand(net)} in your favour`
-                : `${formatRand(Math.abs(net))} more owed than owing to you`
-              }
-            </Text>
-          </View>
+    <SafeAreaView style={styles.safe} edges={['top']}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            tintColor={colors.green}
+            onRefresh={async () => {
+              setRefreshing(true);
+              await load();
+              setRefreshing(false);
+            }}
+          />
+        }
+      >
+        <View style={styles.headerWrap}>
+          <Header
+            eyebrow={`Until payday, ${formatShortDate(isoDate(view.cycle.end))}`}
+            title="Money"
+            right={<IconButton Icon={CalendarDays} label={`${month} calendar`} onPress={() => router.push('/calendar')} />}
+          />
         </View>
 
-        {iOwe.length > 0 && (
+        <Hero glow={false}>
+          <Text style={styles.heroSub}>Spoken for before payday</Text>
+          <View style={styles.inline}>
+            <Amount value={view.spokenFor} size="xl" tone="onHero" />
+            <Text style={styles.heroSub}>of {formatRand(Math.max(view.left, 0))} left</Text>
+          </View>
+          <View style={{ marginTop: space.sm }}>
+            <Bar
+              onHero
+              height={10}
+              max={Math.max(view.left, view.spokenFor, 1)}
+              segments={[
+                { value: view.owe, color: cats.transport.solid },
+                { value: view.ordersDue, color: cats.data.solid },
+                { value: view.tasksDue, color: cats.personal.solid },
+              ]}
+              accessibilityLabel={`${formatRand(view.spokenFor)} spoken for: ${formatRand(view.owe)} debts, ${formatRand(view.ordersDue)} debit orders, ${formatRand(view.tasksDue)} planned payments`}
+            />
+          </View>
+          <View style={styles.legend}>
+            <Legend color={cats.transport.solid} label={`Debts ${formatRand(view.owe)}`} styles={styles} />
+            <Legend color={cats.data.solid} label={`Debit orders ${formatRand(view.ordersDue)}`} styles={styles} />
+            <Legend color={cats.personal.solid} label={`Planned ${formatRand(view.tasksDue)}`} styles={styles} />
+          </View>
+          <View style={styles.freeRow}>
+            <Text style={styles.heroText}>Free to use after that</Text>
+            <Amount value={view.free} size="md" tone="lime" />
+          </View>
+        </Hero>
+
+        <View style={{ marginTop: space.md }}>
+          <Segmented
+            accessibilityLabel="Money views"
+            value={tab}
+            onChange={setTab}
+            options={[
+              { value: 'upcoming', label: 'Coming up' },
+              { value: 'debts', label: 'Debts' },
+              { value: 'orders', label: 'Debit orders' },
+            ]}
+          />
+        </View>
+
+        {tab === 'upcoming' ? (
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>I owe</Text>
-            {iOwe.map((debt, i) => (
-              <View
-                key={debt.id}
-                style={[
-                  styles.debtRow,
-                  i === iOwe.length - 1 && { borderBottomWidth: 0 },
-                ]}
-              >
-                <Avatar name={debt.name} styles={styles} colors={colors} />
-                <View style={styles.debtInfo}>
-                  <Text style={styles.debtName}>{debt.name}</Text>
-                  <Text style={styles.debtDetail}>{debt.detail}</Text>
+            {view.upcoming.length === 0 ? (
+              <Card>
+                <Text style={styles.body}>Nothing due before payday. Plan a payment or add a debit order.</Text>
+              </Card>
+            ) : (
+              <Card padding="none">
+                {view.upcoming.map((u, i, arr) => {
+                  const look = lookFor(u);
+                  return (
+                    <ListRow
+                      key={`${u.kind}-${u.id}`}
+                      title={u.title}
+                      subtitle={`${look.verb} ${formatShortDate(isoDate(u.date))}`}
+                      Icon={look.Icon}
+                      tone={look.tone}
+                      amount={u.amount || undefined}
+                      divider={i < arr.length - 1}
+                    />
+                  );
+                })}
+              </Card>
+            )}
+            <View style={styles.actionsRow}>
+              <Button label="Plan a payment" icon={Plus} size="md" variant="secondary" onPress={() => router.push('/tasks')} />
+              <Button label="Month view" icon={CalendarDays} size="md" variant="ghost" onPress={() => router.push('/calendar')} />
+            </View>
+          </View>
+        ) : null}
+
+        {tab === 'debts' ? (
+          <View style={styles.section}>
+            <Card>
+              <View style={styles.netRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.muted}>You owe</Text>
+                  <Amount value={view.owe} size="lg" />
                 </View>
-                <View style={styles.debtRight}>
-                  <Text style={[styles.debtAmount, { color: colors.textDark }]}>
-                    {formatRand(debt.amount)}
-                  </Text>
-                  <TouchableOpacity
-                    style={styles.settleBtn}
-                    onPress={() => handleSettle(debt)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Settle ${formatRand(debt.amount)} with ${debt.name}`}
-                  >
-                    <Text style={styles.settleBtnText}>Settle up</Text>
-                  </TouchableOpacity>
+                <View style={styles.divider} />
+                <View style={{ flex: 1, alignItems: 'flex-end' }}>
+                  <Text style={styles.muted}>Owed to you</Text>
+                  <Amount value={view.owed} size="lg" tone="positive" />
                 </View>
               </View>
-            ))}
-          </View>
-        )}
-
-        {owedToMe.length > 0 && (
-          <View style={[styles.section, { marginBottom: 32 }]}>
-            <Text style={styles.sectionTitle}>Owed to me</Text>
-            {owedToMe.map((debt, i) => (
-              <View
-                key={debt.id}
-                style={[
-                  styles.debtRow,
-                  i === owedToMe.length - 1 && { borderBottomWidth: 0 },
-                ]}
-              >
-                <Avatar name={debt.name} styles={styles} colors={colors} />
-                <View style={styles.debtInfo}>
-                  <Text style={styles.debtName}>{debt.name}</Text>
-                  <Text style={styles.debtDetail}>{debt.detail}</Text>
-                </View>
-                <View style={styles.debtRight}>
-                  <Text style={[styles.debtAmount, { color: colors.greenText }]}>
-                    {formatRand(debt.amount)}
-                  </Text>
-                  <TouchableOpacity
-                    style={styles.settleBtn}
-                    onPress={() => handleSettle(debt)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Mark ${formatRand(debt.amount)} from ${debt.name} as paid`}
-                  >
-                    <Text style={styles.settleBtnText}>Mark paid</Text>
-                  </TouchableOpacity>
-                </View>
+              <View style={styles.netLine}>
+                <Text style={styles.muted}>Net position</Text>
+                <Text style={styles.netText}>
+                  {view.net === 0
+                    ? 'Even'
+                    : view.net > 0
+                      ? `${formatRand(view.net)} more coming to you`
+                      : `${formatRand(-view.net)} more owed than coming to you`}
+                </Text>
               </View>
-            ))}
+            </Card>
+
+            <DebtList
+              title="You owe"
+              items={iOwe}
+              empty="You don't owe anyone. Nice."
+              Icon={ArrowUpRight}
+              tone="transport"
+              action="Settle"
+              onAction={d => setConfirm({ kind: 'settle', debt: d })}
+              styles={styles}
+            />
+            <DebtList
+              title="Owed to you"
+              items={owedToMe}
+              empty="Nobody owes you right now."
+              Icon={ArrowDownLeft}
+              tone="social"
+              action="Paid"
+              incoming
+              onAction={d => setConfirm({ kind: 'settle', debt: d })}
+              styles={styles}
+            />
+            <Button label="Add a debt" icon={Plus} block style={{ marginTop: space.md }} onPress={() => setDebtSheet(true)} />
           </View>
-        )}
+        ) : null}
 
-        {debts.length === 0 && (
-          <Text style={styles.emptyText}>
-            No active debts. Tap Add to record one.
-          </Text>
-        )}
-
+        {tab === 'orders' ? (
+          <View style={styles.section}>
+            {data.ordersMissing ? (
+              <Card>
+                <Text style={styles.bodyStrong}>Debit orders need one database update</Text>
+                <Text style={[styles.body, { marginTop: 4 }]}>
+                  Run supabase/migrations/20261207_debit_orders.sql in the Supabase SQL editor, then pull down to refresh.
+                </Text>
+              </Card>
+            ) : (
+              <>
+                {data.orders.length === 0 ? (
+                  <Card>
+                    <Text style={styles.body}>
+                      Add the things that leave your account every month, like a phone contract or Spotify. They come off what's
+                      safe to spend before they hit.
+                    </Text>
+                  </Card>
+                ) : (
+                  <Card padding="none">
+                    {data.orders.map((o, i, arr) => {
+                      const c = categoryFor(o.category);
+                      return (
+                        <ListRow
+                          key={o.id}
+                          title={o.name}
+                          subtitle={`Every ${ordinal(o.day_of_month)}`}
+                          Icon={c.Icon}
+                          tone={c.key}
+                          trailing={
+                            <View style={styles.trail}>
+                              <Amount value={o.amount} size="md" />
+                              <Button
+                                label="Remove"
+                                size="sm"
+                                variant="ghost"
+                                onPress={() => setConfirm({ kind: 'remove-order', order: o })}
+                              />
+                            </View>
+                          }
+                          divider={i < arr.length - 1}
+                        />
+                      );
+                    })}
+                  </Card>
+                )}
+                <Button
+                  label="Add a debit order"
+                  icon={Plus}
+                  block
+                  style={{ marginTop: space.md }}
+                  onPress={() => setOrderSheet(true)}
+                />
+              </>
+            )}
+          </View>
+        ) : null}
       </ScrollView>
 
-      <Modal
-        visible={modalVisible}
-        animationType="slide"
-        transparent
-        onRequestClose={resetModal}
+      <AddDebtSheet
+        visible={debtSheet}
+        onClose={() => setDebtSheet(false)}
+        onSaved={(d, mock) => {
+          setDebtSheet(false);
+          setToast(`Added ${d.name}.`);
+          if (mock) setData({ ...data, debts: [d, ...data.debts] });
+          else load();
+        }}
+      />
+      <AddOrderSheet
+        visible={orderSheet}
+        onClose={() => setOrderSheet(false)}
+        onSaved={(o, mock) => {
+          setOrderSheet(false);
+          setToast(`Added ${o.name}.`);
+          if (mock) setData({ ...data, orders: [...data.orders, o] });
+          else load();
+        }}
+      />
+      <Sheet
+        visible={!!confirm}
+        onClose={() => setConfirm(null)}
+        title={confirm?.kind === 'remove-order' ? 'Remove debit order?' : 'Settle up?'}
+        footer={
+          <Button
+            label={confirm?.kind === 'remove-order' ? 'Remove it' : 'Yes, settled'}
+            block
+            loading={busy}
+            onPress={doConfirm}
+          />
+        }
       >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalSheet}>
-
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Add a debt</Text>
-              <TouchableOpacity
-                onPress={resetModal}
-                hitSlop={12}
-                accessibilityRole="button"
-                accessibilityLabel="Close"
-              >
-                <Ionicons name="close" size={24} color={colors.grey} />
-              </TouchableOpacity>
-            </View>
-
-            <View style={styles.directionRow}>
-              <TouchableOpacity
-                style={[
-                  styles.dirBtn,
-                  newDirection === 'i_owe' && styles.dirBtnActive,
-                ]}
-                onPress={() => setNewDirection('i_owe')}
-              >
-                <Text style={[
-                  styles.dirBtnText,
-                  newDirection === 'i_owe' && styles.dirBtnTextActive,
-                ]}>I owe someone</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[
-                  styles.dirBtn,
-                  newDirection === 'owed_to_me' && styles.dirBtnActive,
-                ]}
-                onPress={() => setNewDirection('owed_to_me')}
-              >
-                <Text style={[
-                  styles.dirBtnText,
-                  newDirection === 'owed_to_me' && styles.dirBtnTextActive,
-                ]}>Someone owes me</Text>
-              </TouchableOpacity>
-            </View>
-
-            <Text style={styles.modalLabel}>Name</Text>
-            <View style={styles.modalInputRow}>
-              <TextInput
-                style={styles.modalInput}
-                placeholder="Nandi"
-                placeholderTextColor={colors.muted}
-                value={newName}
-                onChangeText={setNewName}
-                autoCapitalize="words"
-              />
-            </View>
-
-            <Text style={styles.modalLabel}>Amount</Text>
-            <View style={styles.modalInputRow}>
-              <Text style={styles.modalPrefix}>R</Text>
-              <TextInput
-                style={[styles.modalInput, { flex: 1 }]}
-                placeholder="150"
-                placeholderTextColor={colors.muted}
-                keyboardType="decimal-pad"
-                value={newAmount}
-                onChangeText={setNewAmount}
-              />
-            </View>
-
-            <Text style={styles.modalLabel}>What for? (optional)</Text>
-            <View style={styles.modalInputRow}>
-              <TextInput
-                style={styles.modalInput}
-                placeholder="Borrowed for groceries"
-                placeholderTextColor={colors.muted}
-                value={newDetail}
-                onChangeText={setNewDetail}
-              />
-            </View>
-
-            {formError && <Text style={styles.formError} accessibilityLiveRegion="polite">{formError}</Text>}
-            <PrimaryButton
-              label="Save debt"
-              onPress={handleAddDebt}
-              loading={saving}
-              style={{ marginTop: 24 }}
-            />
-
-          </View>
-        </View>
-      </Modal>
-
-      <Snackbar message={toast} onDismiss={() => setToast(null)} />
+        <Text style={styles.body}>
+          {confirm?.kind === 'settle'
+            ? confirm.debt.direction === 'i_owe'
+              ? `You paid ${confirm.debt.name} back ${formatRand(confirm.debt.amount)}.`
+              : `${confirm.debt.name} paid you back ${formatRand(confirm.debt.amount)}.`
+            : confirm?.kind === 'remove-order'
+              ? `${confirm.order.name} stops counting against your month. It does not cancel the debit order at your bank.`
+              : ''}
+        </Text>
+      </Sheet>
+      <Snackbar message={toast} onDismiss={() => setToast(null)} bottom={110} />
     </SafeAreaView>
+  );
+}
+
+type Styles = ReturnType<typeof createStyles>;
+
+function Legend({ color, label, styles }: { color: string; label: string; styles: Styles }) {
+  return (
+    <View style={styles.legendItem}>
+      <View style={[styles.legendDot, { backgroundColor: color }]} />
+      <Text style={styles.legendText}>{label}</Text>
+    </View>
+  );
+}
+
+function DebtList({
+  title,
+  items,
+  empty,
+  Icon,
+  tone,
+  action,
+  incoming,
+  onAction,
+  styles,
+}: {
+  title: string;
+  items: Debt[];
+  empty: string;
+  Icon: typeof ArrowUpRight;
+  tone: TileTone;
+  action: string;
+  incoming?: boolean;
+  onAction: (d: Debt) => void;
+  styles: Styles;
+}) {
+  return (
+    <>
+      <Text style={styles.listTitle} accessibilityRole="header">
+        {title}
+      </Text>
+      {items.length === 0 ? (
+        <Text style={styles.body}>{empty}</Text>
+      ) : (
+        <Card padding="none">
+          {items.map((d, i) => (
+            <ListRow
+              key={d.id}
+              title={d.name}
+              subtitle={d.detail || (d.created_at ? `Since ${formatShortDate(d.created_at)}` : undefined)}
+              Icon={Icon}
+              tone={tone}
+              trailing={
+                <View style={styles.trail}>
+                  <Amount value={d.amount} size="md" tone={incoming ? 'positive' : 'default'} plus={incoming} />
+                  <Button label={action} size="sm" variant="secondary" onPress={() => onAction(d)} />
+                </View>
+              }
+              divider={i < items.length - 1}
+            />
+          ))}
+        </Card>
+      )}
+    </>
+  );
+}
+
+function AddDebtSheet({
+  visible,
+  onClose,
+  onSaved,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  onSaved: (d: Debt, mock: boolean) => void;
+}) {
+  const [name, setName] = useState('');
+  const [amount, setAmount] = useState('');
+  const [detail, setDetail] = useState('');
+  const [direction, setDirection] = useState<Debt['direction']>('i_owe');
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const reset = () => {
+    setName('');
+    setAmount('');
+    setDetail('');
+    setDirection('i_owe');
+    setError(null);
+  };
+
+  const save = async () => {
+    const value = parseRand(amount);
+    if (!name.trim()) return setError('Add a name.');
+    if (!Number.isFinite(value) || value <= 0) return setError('Add an amount above R0.');
+    setError(null);
+    setSaving(true);
+    const { data: { user } } = await supabase.auth.getUser();
+    const row = { name: name.trim(), amount: value, direction, detail: detail.trim() || null };
+    if (!user) {
+      setSaving(false);
+      onSaved({ id: String(Date.now()), ...row }, true);
+      reset();
+      return;
+    }
+    const { error: err } = await supabase.from('debts').insert({ ...row, user_id: user.id, settled: false });
+    setSaving(false);
+    if (err) return setError(`Couldn't save. ${err.message}`);
+    onSaved({ id: 'new', ...row }, false);
+    reset();
+  };
+
+  return (
+    <Sheet
+      visible={visible}
+      onClose={onClose}
+      title="Add a debt"
+      footer={<Button label="Save" block loading={saving} onPress={save} />}
+    >
+      <Segmented
+        value={direction}
+        onChange={setDirection}
+        options={[
+          { value: 'i_owe', label: 'I owe them' },
+          { value: 'owed_to_me', label: 'They owe me' },
+        ]}
+      />
+      <Field label="Who" value={name} onChangeText={setName} placeholder="Name or store" maxLength={40} />
+      <Field label="How much" money value={amount} onChangeText={setAmount} placeholder="0" maxLength={9} />
+      <Field label="What for" value={detail} onChangeText={setDetail} placeholder="Optional, like taxi money" maxLength={60} error={error} />
+    </Sheet>
+  );
+}
+
+function AddOrderSheet({
+  visible,
+  onClose,
+  onSaved,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  onSaved: (o: DebitOrder, mock: boolean) => void;
+}) {
+  const { colors } = useTheme();
+  const [name, setName] = useState('');
+  const [amount, setAmount] = useState('');
+  const [day, setDay] = useState('');
+  const [category, setCategory] = useState('Data');
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const save = async () => {
+    const value = parseRand(amount);
+    const d = parseInt(day, 10);
+    if (!name.trim()) return setError('Add a name.');
+    if (!Number.isFinite(value) || value <= 0) return setError('Add an amount above R0.');
+    if (!Number.isInteger(d) || d < 1 || d > 31) return setError('Pick a day from 1 to 31.');
+    setError(null);
+    setSaving(true);
+    const row = { name: name.trim(), amount: value, day_of_month: d, category, active: true };
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) {
+      setSaving(false);
+      onSaved({ id: String(Date.now()), ...row }, true);
+      return;
+    }
+    const { error: err } = await supabase.from('debit_orders').insert({ ...row, user_id: user.id });
+    setSaving(false);
+    if (err) return setError(`Couldn't save. ${err.message}`);
+    onSaved({ id: 'new', ...row }, false);
+    setName('');
+    setAmount('');
+    setDay('');
+  };
+
+  return (
+    <Sheet
+      visible={visible}
+      onClose={onClose}
+      title="Add a debit order"
+      footer={<Button label="Save" block loading={saving} onPress={save} />}
+    >
+      <Field label="Name" value={name} onChangeText={setName} placeholder="Like Vodacom contract" maxLength={40} />
+      <Field label="Amount each month" money value={amount} onChangeText={setAmount} placeholder="0" maxLength={9} />
+      <Field
+        label="Day it leaves your account"
+        value={day}
+        onChangeText={x => setDay(x.replace(/[^0-9]/g, '').slice(0, 2))}
+        placeholder="1 to 31"
+        keyboardType="number-pad"
+        error={error}
+      />
+      <Text style={{ ...t.label, color: colors.textDark, marginTop: space.sm, marginBottom: 6 }}>Category</Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}>
+        {CATEGORIES.map(c => (
+          <Chip
+            key={c.key}
+            label={c.label}
+            Icon={c.Icon}
+            category={c.key}
+            role="radio"
+            selected={category === c.label}
+            onPress={() => setCategory(c.label)}
+          />
+        ))}
+      </View>
+    </Sheet>
   );
 }
 
 function createStyles(colors: ThemeColors) {
   return StyleSheet.create({
-    container: { flex: 1, backgroundColor: colors.canvas },
-    header: {
-      flexDirection: 'row', justifyContent: 'space-between',
-      alignItems: 'center', paddingHorizontal: 16,
-      paddingTop: 16, paddingBottom: 8,
-    },
-    headerTitle: {
-      fontSize: 22, fontFamily: 'Roboto_700Bold', color: colors.textDark,
-    },
-    addBtn: {
-      flexDirection: 'row', alignItems: 'center', gap: 4,
-      backgroundColor: colors.card, borderRadius: 16,
-      paddingHorizontal: 14, minHeight: 40,
-      borderWidth: 1, borderColor: colors.border,
-    },
-    addBtnText: {
-      fontSize: 14, fontFamily: 'Roboto_500Medium', color: colors.greenText,
-    },
-    summaryCard: {
-      backgroundColor: colors.card, borderRadius: 16, padding: 16,
-      marginHorizontal: 16, marginTop: 16,
-      borderWidth: 1, borderColor: colors.border,
-    },
-    summaryRow: {
-      flexDirection: 'row', justifyContent: 'space-between',
+    safe: { flex: 1, backgroundColor: colors.canvas },
+    center: { alignItems: 'center', justifyContent: 'center' },
+    content: { paddingHorizontal: space.md, paddingBottom: space.xxl },
+    headerWrap: { marginHorizontal: -space.md },
+    heroSub: { ...t.label, color: colors.heroMuted },
+    heroText: { ...t.bodyStrong, color: colors.heroText },
+    inline: { flexDirection: 'row', alignItems: 'baseline', gap: space.xs, marginTop: 2 },
+    legend: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.sm },
+    legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    legendDot: { width: 8, height: 8, borderRadius: 4 },
+    legendText: { ...t.caption, color: colors.heroMuted },
+    freeRow: {
+      flexDirection: 'row',
       alignItems: 'center',
+      justifyContent: 'space-between',
+      marginTop: space.md,
+      paddingTop: space.sm,
+      borderTopWidth: 1,
+      borderTopColor: colors.heroTrack,
     },
-    summaryLabel: {
-      fontSize: 12, fontFamily: 'Roboto_400Regular',
-      color: colors.grey, marginBottom: 4,
-    },
-    summaryAmount: {
-      fontSize: 24, fontFamily: 'Roboto_700Bold', letterSpacing: -0.5,
-    },
-    summaryDivider: {
-      width: 0.5, height: 40, backgroundColor: colors.softGreen,
-    },
-    summaryNet: {
-      flexDirection: 'row', justifyContent: 'space-between',
-      alignItems: 'center', marginTop: 12, paddingTop: 12,
-      borderTopWidth: 0.5, borderTopColor: colors.softGreen,
-    },
-    summaryNetLabel: {
-      fontSize: 12, fontFamily: 'Roboto_400Regular', color: colors.grey,
-    },
-    summaryNetValue: {
-      fontSize: 13, fontFamily: 'Roboto_500Medium', color: colors.textDark,
-    },
-    section: { paddingHorizontal: 16, marginTop: 32 },
-    sectionTitle: {
-      fontSize: 15, fontFamily: 'Roboto_700Bold',
-      color: colors.textDark, marginBottom: 16,
-    },
-    debtRow: {
-      flexDirection: 'row', alignItems: 'center', gap: 12,
-      paddingVertical: 16, borderBottomWidth: 1,
-      borderBottomColor: colors.hairline,
-    },
-    avatar: {
-      width: 40, height: 40, borderRadius: 20,
-      backgroundColor: colors.softGreen,
-      borderWidth: 1, borderColor: colors.border,
-      alignItems: 'center', justifyContent: 'center',
-    },
-    avatarStore: { backgroundColor: colors.hairline },
-    avatarText: {
-      fontSize: 15, fontFamily: 'Roboto_700Bold', color: colors.greenText,
-    },
-    debtInfo: { flex: 1 },
-    debtName: {
-      fontSize: 15, fontFamily: 'Roboto_500Medium', color: colors.textDark,
-    },
-    debtDetail: {
-      fontSize: 12, fontFamily: 'Roboto_400Regular',
-      color: colors.grey, marginTop: 2,
-    },
-    debtRight: { alignItems: 'flex-end', gap: 6 },
-    debtAmount: {
-      fontSize: 15, fontFamily: 'Roboto_700Bold',
-    },
-    settleBtn: {
-      backgroundColor: colors.softGreen, borderRadius: 18,
-      paddingHorizontal: 14, minHeight: 36, justifyContent: 'center',
-    },
-    settleBtnText: {
-      fontSize: 13, fontFamily: 'Roboto_500Medium', color: colors.greenText,
-    },
-    formError: {
-      fontSize: 13, fontFamily: 'Roboto_500Medium', color: colors.textDark,
-      marginTop: 16, backgroundColor: colors.softGreen, borderRadius: 10,
-      paddingHorizontal: 12, paddingVertical: 8,
-    },
-    emptyText: {
-      fontSize: 13, fontFamily: 'Roboto_400Regular',
-      color: colors.muted, textAlign: 'center',
-      paddingVertical: 40, paddingHorizontal: 40, lineHeight: 20,
-    },
-    modalOverlay: {
-      flex: 1, backgroundColor: colors.overlay,
-      justifyContent: 'flex-end',
-    },
-    modalSheet: {
-      backgroundColor: colors.card, borderTopLeftRadius: 24,
-      borderTopRightRadius: 24, padding: 24, paddingBottom: 40,
-    },
-    modalHeader: {
-      flexDirection: 'row', justifyContent: 'space-between',
-      alignItems: 'center', marginBottom: 20,
-    },
-    modalTitle: {
-      fontSize: 18, fontFamily: 'Roboto_700Bold', color: colors.textDark,
-    },
-    directionRow: {
-      flexDirection: 'row', gap: 10, marginBottom: 20,
-    },
-    dirBtn: {
-      flex: 1, minHeight: 44, justifyContent: 'center', borderRadius: 12,
-      borderWidth: 1, borderColor: colors.border,
+    section: { marginTop: space.md },
+    actionsRow: { flexDirection: 'row', gap: space.xs, marginTop: space.sm, flexWrap: 'wrap' },
+    body: { ...t.body, color: colors.textMedium },
+    bodyStrong: { ...t.bodyStrong, color: colors.textDark },
+    muted: { ...t.label, color: colors.textMedium },
+    netRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+    divider: { width: 1, alignSelf: 'stretch', backgroundColor: colors.hairline },
+    netLine: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
       alignItems: 'center',
+      marginTop: space.sm,
+      paddingTop: space.sm,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: colors.hairline,
+      gap: space.sm,
     },
-    dirBtnActive: {
-      backgroundColor: colors.softGreen, borderColor: colors.green,
-    },
-    dirBtnText: {
-      fontSize: 14, fontFamily: 'Roboto_400Regular', color: colors.textMedium,
-    },
-    dirBtnTextActive: {
-      color: colors.textDark, fontFamily: 'Roboto_500Medium',
-    },
-    modalLabel: {
-      fontSize: 13, fontFamily: 'Roboto_400Regular',
-      color: colors.grey, marginBottom: 4, marginTop: 12,
-    },
-    modalInputRow: {
-      flexDirection: 'row', alignItems: 'center',
-      borderBottomWidth: 1.5, borderBottomColor: colors.softGreen,
-      paddingBottom: 10, gap: 6,
-    },
-    modalPrefix: {
-      fontSize: 16, fontFamily: 'Roboto_500Medium', color: colors.greenText,
-    },
-    modalInput: {
-      fontSize: 16, flex: 1, paddingVertical: 6, fontFamily: 'Roboto_400Regular', color: colors.textDark,
-    },
+    netText: { ...t.label, color: colors.textDark, flexShrink: 1, textAlign: 'right' },
+    listTitle: { ...t.h3, color: colors.textDark, marginTop: space.lg, marginBottom: space.xs },
+    trail: { alignItems: 'flex-end', gap: 2 },
   });
 }

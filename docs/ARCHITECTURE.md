@@ -22,15 +22,15 @@ src/
     tasks/index.tsx        Money tasks: list, add, tick done (open / done)
     calendar/index.tsx     Money calendar: month grid fed by money_tasks
     grocery/
-      shopping.tsx         Full shopping list from shopping_list
-      pantry.tsx           Full pantry from pantry
+      shopping.tsx         My list + Shop mode (trolley total, free after this, Done logs one Food expense, offers pantry)
+      pantry.tsx           Portions left, days left, Used / finished, recently finished, add with suggested portions
     (tabs)/
       _layout.tsx          Tab bar: Home, Money, centre + (opens Log sheet), Food, Me; Lucide icons
       index.tsx            Home: hero (safe to spend today, pace pill, runway), quick actions, coming up, since payday, recent
       log.tsx              Not a screen: deep links to /log open the Log sheet over Home
-      money.tsx            Money (for now the old Debts screen: I owe / owed to me, add and settle)
-      food.tsx             Food (for now the old Grocery screen)
-      me.tsx               Me (for now the old Profile screen)
+      money.tsx            Money: spoken-for hero, Coming up / Debts (net position, add, settle) / Debit orders (add, remove)
+      food.tsx             Food: food runway, meals a day, running low, makeable and one-short meals, shopping and pantry
+      me.tsx               Me: profile, your month (allowance, payday), dark mode, greeting language, Learn, Pro soon, sign out
     onboarding/
       splash.tsx  problem.tsx  signup.tsx  signin.tsx  verify.tsx  setup.tsx
   components/
@@ -45,6 +45,13 @@ src/
     dev.ts                 DEV_MOCK flag (EXPO_PUBLIC_DEV_MOCK)
     money-tasks.ts         Types, mocks, formatDueLabel
     format.ts              formatRand, formatShortDate, ordinal
+    money-data.ts          loadMoney() + summarise(): one source for Home and Money (spoken for, safe today, runway, upcoming)
+    debit-orders.ts        DebitOrder type, next due date, isMissingTable() for unrun migrations
+    grocery.ts             Grocery v1 maths: portions, food runway, item days left, meal combos, suggested portions
+    food-data.ts           loadFood(), addToShopping()
+    recap.ts               Payday recap (last cycle) and first-run welcome flags
+    greeting.ts            Greeting language (en, xh, zu, st, af), stored on the phone
+    learn.ts               Learn library guides (education only, no product advice)
     cycle.ts               Pay cycle maths: payCycle(payday), dayInCycle, pace (On track / Tight week / Go slow)
     categories.ts          Category list (stored label, key, Lucide icon), categoryFor()
   theme/
@@ -56,6 +63,8 @@ supabase/migrations/
   20261110_money_tasks.sql money_tasks table + RLS (apply in Supabase if missing)
   20261119_shopping_pantry_rls.sql shopping_list + pantry RLS policies (apply if missing)
   20261120_ai_usage.sql ai_usage daily cap table + read-only RLS (apply if missing)
+  20261207_debit_orders.sql debit_orders table + RLS (apply; Money shows a notice until then)
+  20261207_grocery_v1.sql pantry portions columns, pantry_usage, profiles.meals_per_day, meal_ideas + 20 seeded meals (apply)
 supabase/functions/
   parse-receipt/index.ts JWT, scrub, cap 15/day, Gemini JSON parse (deploy separately)
 docs/
@@ -77,6 +86,11 @@ Screens use `const { colors, cats } = useTheme()` and `useMemo(() => createStyle
 - shopping_list: id, user_id, name, estimated_price, purchased, created_at
 - food_budget: id, user_id, month, year, budget, spent, created_at
 - ai_usage: user_id, day, count (PK user_id + day; users read own rows; Edge Function writes via service role)
+- debit_orders: id, user_id, name, amount, day_of_month, category, active, created_at
+- pantry (grocery v1 adds): category, portions_total, portions_left, perishable, best_before, finished_at
+- pantry_usage: id, user_id, pantry_item_id, portions_used, created_at
+- meal_ideas: id, name, slot, needs jsonb, est_cost, steps (read-only to signed-in users)
+- profiles (adds): meals_per_day
 
 Extend `pantry` rather than creating a second pantry table.
 
@@ -117,12 +131,16 @@ New: Splash -> Problem -> Signup (name + email, OTP) -> Verify -> Setup only if 
 
 - New navigation and Log sheet (branch `feature/nav-home`): + opens one Log sheet app-wide; Home rebuilt on the kit with the runway and safe to spend today over the pay cycle
 
+- Money, Food (grocery v1 + Shop mode), Me, payday recap, first-run welcome, greeting language, Learn library, Outlast splash (branch `feature/nav-home`)
+
 ## Open
 - **Problem screen:** fill `STAT_SOURCE` with where the 59% figure comes from
 - **Brand text:** in-app copy still says UniSurvival (onboarding splash, Home title, Profile Pro card); change as each screen is rebuilt
-- **Rebuild order:** Money (coming up, debts with net position, debit orders, month view), Food, Me, first-run guidance
+- **Supabase:** run `20261207_debit_orders.sql` and `20261207_grocery_v1.sql` (screens show a notice until then)
+- **Old-style screens:** tasks and calendar still use the older look; rebuild on the kit
+- **Food phase 2:** swap modelled burn for measured rate once pantry_usage has 4+ days
 - **Log sheet on Android:** check the keyboard does not cover the Log button inside the sheet
-- **Runway tap:** opens the month calendar for now; a day view comes with Money
+- **Runway tap:** opens the month calendar; a day view is still to come
 - **Auth:** OTP email end-to-end verification on device (see `docs/auth-resume.md`; UX ready, confirm on device)
 - **Supabase:** Apply `money_tasks`, `shopping_pantry_rls`, and `20261120_ai_usage` migrations on the live project if not already run; deploy `parse-receipt` and set `GEMINI_API_KEY` secret
 - **Dead ends / stubs:** Receipt scan (toast only), Notifications and Categories rows labeled "Soon" (no push system yet)

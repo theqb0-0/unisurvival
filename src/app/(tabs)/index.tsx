@@ -1,7 +1,19 @@
 import { useFocusEffect, useRouter } from 'expo-router';
-import { CalendarDays, HandCoins, PiggyBank, Plus, Smartphone, Target } from 'lucide-react-native';
+import {
+  CalendarDays,
+  ChartNoAxesColumn,
+  HandCoins,
+  PartyPopper,
+  PiggyBank,
+  Plus,
+  Repeat,
+  Share2,
+  Smartphone,
+  Target,
+  Wallet,
+} from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, RefreshControl, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLogSheet } from '../../components/log-sheet';
 import { Snackbar } from '../../components/snackbar';
@@ -16,23 +28,22 @@ import {
   Pill,
   QuickAction,
   QuickActionRow,
+  IconTile,
   Runway,
   SectionHeader,
+  Sheet,
   Wordmark,
 } from '../../components/ui';
 import type { TileTone } from '../../components/ui';
 import { categoryByKey, categoryFor } from '../../lib/categories';
-import { dayInCycle, isoDate, pace, PACE_LABEL, payCycle } from '../../lib/cycle';
-import { DEV_MOCK } from '../../lib/dev';
+import { getGreetingLang, greet, GreetingLang } from '../../lib/greeting';
+import { loadRecap, markIntroSeen, markRecapSeen, Recap, shouldShowIntro, shouldShowRecap } from '../../lib/recap';
+import { isoDate, PACE_LABEL, payCycle } from '../../lib/cycle';
 import { formatRand, formatShortDate } from '../../lib/format';
-import { supabase } from '../../lib/supabase';
-import type { CategoryKey, ThemeColors } from '../../theme/colors';
+import { loadMoney, MoneyData, summarise, UpcomingItem } from '../../lib/money-data';
+import type { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
 import { space, type as t } from '../../theme/tokens';
-
-type Profile = { name: string | null; allowance: number | null; payday: number | null };
-type Txn = { id: string; category: string; amount: number; note: string | null; date: string };
-type MoneyTask = { id: string; title: string; amount: number | null; due_date: string; type: string };
 
 const TASK_LOOK: Record<string, { Icon: typeof HandCoins; tone: TileTone; verb: string }> = {
   pay: { Icon: HandCoins, tone: 'transport', verb: 'Pay by' },
@@ -40,29 +51,9 @@ const TASK_LOOK: Record<string, { Icon: typeof HandCoins; tone: TileTone; verb: 
   plan: { Icon: Target, tone: 'data', verb: 'Plan for' },
 };
 
-/** Sipho's month, for UI work with EXPO_PUBLIC_DEV_MOCK=1 only. */
-function mockData(): { profile: Profile; txns: Txn[]; tasks: MoneyTask[] } {
-  const cycle = payCycle(1);
-  const pattern: [string, number, string][] = [
-    ['Food', 86, 'Checkers'], ['Transport', 18, 'Taxi'], ['Data', 29, '1GB bundle'], ['Food', 42, 'Bread and eggs'],
-    ['Social', 60, 'Braai'], ['Transport', 18, 'Taxi'], ['Personal', 45, 'Toiletries'], ['Food', 35, 'Kota'],
-  ];
-  const txns: Txn[] = [];
-  for (let d = 1; d <= cycle.today; d++) {
-    if (d % 3 === 0) continue;
-    const [category, amount, note] = pattern[d % pattern.length];
-    const date = new Date(cycle.start.getFullYear(), cycle.start.getMonth(), cycle.start.getDate() + d - 1, 12);
-    txns.push({ id: String(d), category, amount, note, date: date.toISOString() });
-  }
-  const inDays = (n: number) => isoDate(new Date(Date.now() + n * 86400000));
-  return {
-    profile: { name: 'Sipho', allowance: 1500, payday: 1 },
-    txns: txns.reverse(),
-    tasks: [
-      { id: 't1', title: 'Pay Nandi back', amount: 150, due_date: inDays(3), type: 'pay' },
-      { id: 't2', title: "Zintle's birthday", amount: 120, due_date: inDays(6), type: 'save' },
-    ],
-  };
+function lookFor(u: UpcomingItem) {
+  if (u.kind === 'task') return TASK_LOOK[u.type] ?? TASK_LOOK.plan;
+  return { Icon: Repeat, tone: categoryFor(u.type).key as TileTone, verb: 'Debit order' };
 }
 
 export default function HomeScreen() {
@@ -70,61 +61,34 @@ export default function HomeScreen() {
   const { colors, cats } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const { openLog, version } = useLogSheet();
-  const [profile, setProfile] = useState<Profile | null>(null);
-  const [txns, setTxns] = useState<Txn[]>([]);
-  const [tasks, setTasks] = useState<MoneyTask[]>([]);
+  const [data, setData] = useState<MoneyData | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [lang, setLang] = useState<GreetingLang>('en');
+  const [intro, setIntro] = useState(false);
+  const [recap, setRecap] = useState<Recap | null>(null);
+  const [recapOpen, setRecapOpen] = useState(false);
 
   const load = useCallback(async () => {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) {
-      if (!DEV_MOCK) {
-        router.replace('/onboarding/splash');
-        return;
-      }
-      const m = mockData();
-      setProfile(m.profile);
-      setTxns(m.txns);
-      setTasks(m.tasks);
+    setLang(await getGreetingLang());
+    const d = await loadMoney();
+    if (d.signedOut) {
+      router.replace('/onboarding/splash');
       return;
     }
-
-    const { data: p, error: pErr } = await supabase
-      .from('profiles')
-      .select('name, allowance, payday')
-      .eq('id', user.id)
-      .single();
-    if (pErr) {
-      setToast(`Couldn't load your profile. ${pErr.message}`);
-      return;
-    }
-    setProfile(p as Profile);
-
-    const cycle = payCycle((p as Profile).payday);
-    const [txRes, taskRes] = await Promise.all([
-      supabase
-        .from('transactions')
-        .select('id, category, amount, note, date')
-        .eq('user_id', user.id)
-        .eq('type', 'expense')
-        .gte('date', cycle.start.toISOString())
-        .order('date', { ascending: false }),
-      supabase
-        .from('money_tasks')
-        .select('id, title, amount, due_date, type')
-        .eq('user_id', user.id)
-        .eq('status', 'open')
-        .gte('due_date', isoDate(new Date()))
-        .order('due_date', { ascending: true })
-        .limit(10),
-    ]);
-    if (txRes.error) setToast(`Couldn't load your spending. ${txRes.error.message}`);
-    else setTxns((txRes.data as Txn[]) || []);
-    if (taskRes.error) setToast(`Couldn't load what's coming up. ${taskRes.error.message}`);
-    else setTasks((taskRes.data as MoneyTask[]) || []);
+    if (d.errors.length) setToast(d.errors[0]);
+    setData(d);
+    if (d.profile?.allowance && (await shouldShowRecap(payCycle(d.profile.payday)))) {
+      const r = await loadRecap(d.profile.payday, Number(d.profile.allowance));
+      if (r.error) setToast(r.error);
+      setRecap(r.recap);
+    } else setRecap(null);
   }, [router]);
+
+  useEffect(() => {
+    shouldShowIntro().then(setIntro);
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
@@ -143,55 +107,9 @@ export default function HomeScreen() {
     setRefreshing(false);
   };
 
-  const view = useMemo(() => {
-    const cycle = payCycle(profile?.payday);
-    const allowance = Number(profile?.allowance) || 0;
-    const spent = txns.reduce((s, x) => s + Number(x.amount), 0);
-    const left = allowance - spent;
-    const planned = tasks
-      .filter(x => x.type === 'pay' && x.amount && (dayInCycle(cycle, x.due_date) ?? 0) >= cycle.today)
-      .reduce((s, x) => s + Number(x.amount), 0);
-    const safeToday = Math.max(0, (left - planned) / cycle.daysToCover);
+  const view = useMemo(() => (data ? summarise(data) : null), [data]);
 
-    // Runway: the category you spent most on, per day.
-    const perDay = new Map<number, Map<CategoryKey, number>>();
-    for (const x of txns) {
-      const day = dayInCycle(cycle, x.date);
-      if (!day) continue;
-      const key = categoryFor(x.category).key;
-      const m = perDay.get(day) ?? new Map<CategoryKey, number>();
-      m.set(key, (m.get(key) ?? 0) + Number(x.amount));
-      perDay.set(day, m);
-    }
-    const runway = Array.from({ length: cycle.days }, (_, i) => {
-      const m = perDay.get(i + 1);
-      if (!m) return null;
-      return [...m.entries()].sort((a, b) => b[1] - a[1])[0][0];
-    });
-    const due = tasks.map(x => dayInCycle(cycle, x.due_date)).filter((d): d is number => d !== null);
-
-    const totals = new Map<CategoryKey, number>();
-    for (const x of txns) {
-      const key = categoryFor(x.category).key;
-      totals.set(key, (totals.get(key) ?? 0) + Number(x.amount));
-    }
-    const byCategory = [...totals.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5);
-
-    return {
-      cycle,
-      allowance,
-      spent,
-      left,
-      planned,
-      safeToday,
-      runway,
-      due,
-      byCategory,
-      pace: pace(safeToday, allowance, cycle.days),
-    };
-  }, [profile, txns, tasks]);
-
-  if (loading) {
+  if (loading || !data || !view) {
     return (
       <SafeAreaView style={[styles.safe, styles.center]}>
         <ActivityIndicator color={colors.green} />
@@ -200,9 +118,9 @@ export default function HomeScreen() {
   }
 
   const { cycle } = view;
-  const hour = new Date().getHours();
-  const greeting = hour < 12 ? 'Morning' : hour < 18 ? 'Afternoon' : 'Evening';
-  const name = profile?.name?.trim() || 'there';
+  const greeting = greet(lang);
+  const name = data.profile?.name?.trim() || 'there';
+  const { txns } = data;
   const paydayLine =
     cycle.today === 1
       ? 'Payday today'
@@ -211,6 +129,7 @@ export default function HomeScreen() {
         : `Payday in ${cycle.daysToPayday} days`;
   const needsSetup = view.allowance <= 0;
   const maxCat = view.byCategory[0]?.[1] ?? 1;
+  const topCats = view.byCategory.slice(0, 5);
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -256,20 +175,41 @@ export default function HomeScreen() {
                 {view.left >= 0
                   ? `${formatRand(view.left)} left to cover ${cycle.daysToCover} ${cycle.daysToCover === 1 ? 'day' : 'days'}`
                   : `${formatRand(-view.left)} past your budget this month`}
-                {view.planned > 0 ? `, ${formatRand(view.planned)} already planned` : ''}
+                {view.spokenFor > 0 ? `, ${formatRand(view.spokenFor)} already spoken for` : ''}
               </Text>
               <View style={{ marginTop: space.sm }}>
                 <Runway
                   days={cycle.days}
                   today={cycle.today}
                   spent={view.runway}
-                  due={view.due}
+                  due={view.dueDays}
                   onPressDay={() => router.push('/calendar')}
                 />
               </View>
             </>
           )}
         </Hero>
+
+        {recap ? (
+          <Card
+            style={{ marginTop: space.md }}
+            background={colors.tint}
+            onPress={() => setRecapOpen(true)}
+            accessibilityLabel="Open your payday recap"
+          >
+            <View style={styles.recapRow}>
+              <IconTile Icon={PartyPopper} tone="lime" fill="solid" size={44} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.recapTitle}>Payday recap</Text>
+                <Text style={styles.body}>
+                  {recap.kept >= 0
+                    ? `You made last month last, with ${formatRand(recap.kept)} to spare.`
+                    : 'Last month in numbers, and what to change.'}
+                </Text>
+              </View>
+            </View>
+          </Card>
+        ) : null}
 
         <View style={styles.actions}>
           <QuickActionRow>
@@ -286,8 +226,8 @@ export default function HomeScreen() {
           </QuickActionRow>
         </View>
 
-        <SectionHeader title="Coming up" action={{ label: 'See all', onPress: () => router.push('/tasks') }} />
-        {tasks.length === 0 ? (
+        <SectionHeader title="Coming up" action={{ label: 'See all', onPress: () => router.push('/money') }} />
+        {view.upcoming.length === 0 ? (
           <Card>
             <Text style={styles.body}>Plan a payment or a saving goal, and it shows up on your runway.</Text>
             <Button
@@ -300,17 +240,17 @@ export default function HomeScreen() {
           </Card>
         ) : (
           <Card padding="none">
-            {tasks.slice(0, 3).map((task, i, arr) => {
-              const look = TASK_LOOK[task.type] ?? TASK_LOOK.plan;
+            {view.upcoming.slice(0, 3).map((u, i, arr) => {
+              const look = lookFor(u);
               return (
                 <ListRow
-                  key={task.id}
-                  title={task.title}
-                  subtitle={`${look.verb} ${formatShortDate(task.due_date)}`}
+                  key={`${u.kind}-${u.id}`}
+                  title={u.title}
+                  subtitle={`${look.verb} ${formatShortDate(isoDate(u.date))}`}
                   Icon={look.Icon}
                   tone={look.tone}
-                  amount={task.amount ?? undefined}
-                  onPress={() => router.push('/tasks')}
+                  amount={u.amount || undefined}
+                  onPress={() => router.push(u.kind === 'order' ? '/money' : '/tasks')}
                   divider={i < arr.length - 1}
                 />
               );
@@ -320,7 +260,7 @@ export default function HomeScreen() {
 
         <SectionHeader title="Since payday" />
         <Card>
-          {view.byCategory.length === 0 ? (
+          {topCats.length === 0 ? (
             <Text style={styles.body}>Nothing logged since payday. Tap + to log your first spend.</Text>
           ) : (
             <>
@@ -328,7 +268,7 @@ export default function HomeScreen() {
                 <Amount value={view.spent} size="lg" />
                 <Text style={styles.muted}>spent of {formatRand(view.allowance)}</Text>
               </View>
-              {view.byCategory.map(([key, value]) => {
+              {topCats.map(([key, value]) => {
                 const c = categoryByKey(key);
                 return (
                   <View key={key} style={styles.barRow}>
@@ -368,7 +308,105 @@ export default function HomeScreen() {
           </>
         ) : null}
       </ScrollView>
-      <Snackbar message={toast} onDismiss={() => setToast(null)} />
+      <Sheet
+        visible={intro}
+        onClose={() => {
+          setIntro(false);
+          markIntroSeen();
+        }}
+        title="Welcome to Outlast"
+        footer={
+          <Button
+            label="Let's go"
+            block
+            onPress={() => {
+              setIntro(false);
+              markIntroSeen();
+            }}
+          />
+        }
+      >
+        {[
+          { Icon: Wallet, title: 'One number a day', body: 'Safe to spend today is what you can use and still make it to payday.' },
+          { Icon: ChartNoAxesColumn, title: 'The runway', body: 'Each bar is a day until payday. Past days take the colour of what you spent on.' },
+          { Icon: Plus, title: 'Tap + when you spend', body: 'Two taps to log it. Your number updates straight away.' },
+        ].map(step => (
+          <View key={step.title} style={styles.introRow}>
+            <IconTile Icon={step.Icon} tone="lime" size={44} />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.recapTitle}>{step.title}</Text>
+              <Text style={styles.body}>{step.body}</Text>
+            </View>
+          </View>
+        ))}
+      </Sheet>
+
+      <Sheet
+        visible={recapOpen && !!recap}
+        onClose={() => setRecapOpen(false)}
+        title="Last month"
+        footer={
+          recap ? (
+            <View style={{ gap: space.xs }}>
+              <Button
+                label="Share my month"
+                icon={Share2}
+                variant="secondary"
+                block
+                onPress={() =>
+                  Share.share({
+                    message: `I made it to payday with Outlast: ${recap.noSpendDays} no-spend days${
+                      recap.kept > 0 ? ` and ${formatRand(recap.kept)} to spare` : ''
+                    }.`,
+                  }).catch(() => setToast("Couldn't open sharing."))
+                }
+              />
+              <Button
+                label="Start this month"
+                block
+                onPress={() => {
+                  setRecapOpen(false);
+                  setRecap(null);
+                  if (data.profile) markRecapSeen(payCycle(data.profile.payday));
+                }}
+              />
+            </View>
+          ) : null
+        }
+      >
+        {recap ? (
+          <>
+            <Text style={styles.body}>
+              {formatShortDate(isoDate(recap.from))} to {formatShortDate(isoDate(recap.to))}
+            </Text>
+            <View style={styles.recapStats}>
+              <View style={styles.stat}>
+                <Text style={styles.muted}>Spent</Text>
+                <Amount value={recap.spent} size="md" />
+              </View>
+              <View style={styles.stat}>
+                <Text style={styles.muted}>{recap.kept >= 0 ? 'To spare' : 'Over'}</Text>
+                <Amount value={Math.abs(recap.kept)} size="md" tone={recap.kept >= 0 ? 'positive' : 'default'} />
+              </View>
+              <View style={styles.stat}>
+                <Text style={styles.muted}>No-spend days</Text>
+                <Text style={styles.statNum}>{recap.noSpendDays}</Text>
+              </View>
+            </View>
+            <Text style={[styles.recapTitle, { marginTop: space.md }]}>Where it went</Text>
+            {recap.top.map(([key, value]) => (
+              <View key={key} style={styles.barRow}>
+                <Text style={styles.barLabel}>{categoryByKey(key).label}</Text>
+                <View style={{ flex: 1 }}>
+                  <Bar value={value} max={recap.top[0][1]} color={cats[key].solid} />
+                </View>
+                <Amount value={value} size="sm" style={styles.barAmount} />
+              </View>
+            ))}
+          </>
+        ) : null}
+      </Sheet>
+      <Snackbar message={toast} onDismiss={() => setToast(null)} bottom={110} />
     </SafeAreaView>
   );
 }
@@ -404,5 +442,11 @@ function createStyles(colors: ThemeColors) {
     barRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: 6 },
     barLabel: { ...t.label, color: colors.textDark, width: 76 },
     barAmount: { width: 56, textAlign: 'right' },
+    recapRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+    recapTitle: { ...t.bodyStrong, color: colors.textDark },
+    introRow: { flexDirection: 'row', gap: space.sm, alignItems: 'flex-start', marginBottom: space.md },
+    recapStats: { flexDirection: 'row', gap: space.sm, marginTop: space.sm },
+    stat: { flex: 1, backgroundColor: colors.card, borderRadius: 12, borderWidth: 1, borderColor: colors.border, padding: space.sm },
+    statNum: { ...t.h3, fontSize: 17, color: colors.textDark },
   });
 }

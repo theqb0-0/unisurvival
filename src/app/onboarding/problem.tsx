@@ -30,7 +30,7 @@ export default function ProblemScreen() {
         <Text style={styles.body}>
           Food goes first. Then transport. Then data. Then you borrow from
           someone who can't afford it either.{'\n\n'}
-          UniSurvival was built so you're not that student this month.
+          Outlast was built so you're not that student this month.
         </Text>
       </View>
 

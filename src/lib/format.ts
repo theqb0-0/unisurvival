@@ -27,3 +27,8 @@ export function ordinal(n: number): string {
   const v = n % 100;
   return `${n}${s[(v - 20) % 10] || s[v] || s[0]}`;
 }
+
+/** "12.50" or "12,50" -> 12.5. NaN when it is not a number. */
+export function parseRand(text: string): number {
+  return parseFloat(text.replace(/\s/g, '').replace(',', '.'));
+}
