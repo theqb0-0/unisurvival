@@ -1,0 +1,8 @@
+# Minimal Supabase CLI config so `npx supabase functions deploy` works from this folder.
+project_id = "outlast"
+
+[functions.delete-account]
+verify_jwt = true
+
+[functions.parse-receipt]
+verify_jwt = true
