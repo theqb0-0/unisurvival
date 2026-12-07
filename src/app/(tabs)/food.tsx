@@ -1,5 +1,5 @@
 import { useFocusEffect, useRouter } from 'expo-router';
-import { ChefHat, Package, Plus, ScanLine, ShoppingBasket, TriangleAlert } from 'lucide-react-native';
+import { ChefHat, ListChecks, Package, Plus, ScanLine, ShoppingBasket, TriangleAlert } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -11,9 +11,9 @@ import {
   Card,
   DealCard,
   Header,
-  IconTile,
   ListRow,
-  Pill,
+  QuickAction,
+  QuickActionRow,
   SectionHeader,
   Segmented,
   Sheet,
@@ -27,8 +27,7 @@ import type { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
 import { NAV_CLEARANCE, space, type as t } from '../../theme/tokens';
 
-const SLOT_LABEL = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', any: 'Any time' } as const;
-const SLOT_NOW = { breakfast: 'This morning', lunch: 'For lunch', dinner: 'Tonight', any: 'Right now' } as const;
+const SLOT_NOW = { breakfast: 'For breakfast', lunch: 'For lunch', dinner: 'For supper', any: 'Right now' } as const;
 
 export default function FoodScreen() {
   const router = useRouter();
@@ -40,6 +39,7 @@ export default function FoodScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [recipe, setRecipe] = useState<Combo | null>(null);
+  const [mealsOpen, setMealsOpen] = useState(false);
   const [deals, setDeals] = useState<Deal[]>([]);
 
   const load = useCallback(async () => {
@@ -113,6 +113,12 @@ export default function FoodScreen() {
   };
 
   const { runway } = view;
+  // One list for "what can I eat": ready meals first, then meals one item short.
+  const ideas: { combo: Combo; need: string | null }[] = [
+    ...view.combos.makeable.slice(0, 3).map(c => ({ combo: c, need: null })),
+    ...view.combos.almost.slice(0, 2).map(c => ({ combo: c, need: needLabel(c.missing[0]) })),
+  ];
+  const onList = (name: string) => data.shopping.some(x => x.name.trim().toLowerCase() === name.trim().toLowerCase());
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -146,142 +152,108 @@ export default function FoodScreen() {
         ) : null}
 
         <View style={styles.numberBlock}>
-          <Text style={styles.heroSub}>Your food covers about</Text>
-          {runway.days === null ? (
-            <>
-              <Text style={styles.heroBig}>Stock up</Text>
-              <Text style={styles.heroSub}>Add a staple like rice, pap or bread to see how long your food lasts.</Text>
-            </>
-          ) : (
-            <>
-              <Text style={styles.heroBig}>
-                {runway.days} {runway.days === 1 ? 'day' : 'days'}
-              </Text>
-              <Text style={styles.heroSub}>
-                {runway.limiting === 'staples' ? 'Staples run low first.' : 'Sides run low first: protein, veg and fruit.'}{' '}
-                Estimate, still learning how you eat.
-              </Text>
-            </>
-          )}
-          <Text style={[styles.heroSub, { marginTop: space.md, marginBottom: 6 }]}>Meals a day</Text>
-          <Segmented
-            accessibilityLabel="Meals a day"
-            value={String(data.mealsPerDay)}
-            onChange={v => setMeals(Number(v))}
-            options={['2', '3', '4'].map(v => ({ value: v, label: v }))}
-          />
+          <Text style={styles.heroSub}>Your food lasts about</Text>
+          <Text style={styles.heroBig}>
+            {runway.days === null ? 'Stock up' : `${runway.days} ${runway.days === 1 ? 'day' : 'days'}`}
+          </Text>
+          <Text style={styles.heroLine}>
+            {runway.days === null
+              ? 'Add a staple like rice, pap or bread.'
+              : runway.limiting === 'staples'
+                ? 'Staples run out first.'
+                : 'Sides run out first.'}{' '}
+            <Text style={styles.link} onPress={() => setMealsOpen(true)} accessibilityRole="button">
+              {data.mealsPerDay} meals a day
+            </Text>
+          </Text>
         </View>
 
-        {view.low.length > 0 ? (
-          <Card style={{ marginTop: space.md }}>
-            <View style={styles.bannerRow}>
-              <IconTile Icon={TriangleAlert} tone="transport" size={36} />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.bodyStrong}>Running low</Text>
-                <Text style={styles.body} numberOfLines={2}>
-                  {view.low.map(x => x.item.name).join(', ')}
-                </Text>
-              </View>
-            </View>
+        <View style={styles.actions}>
+          <QuickActionRow>
+            <QuickAction
+              label="Shop"
+              Icon={ShoppingBasket}
+              tone="lime"
+              onPress={() => router.push({ pathname: '/grocery/shopping', params: { mode: 'shop' } })}
+              accessibilityHint="Tick items as they go in your trolley and watch the total"
+            />
+            <QuickAction
+              label={data.shopping.length ? `List (${data.shopping.length})` : 'List'}
+              Icon={ListChecks}
+              onPress={() => router.push('/grocery/shopping')}
+            />
+            <QuickAction label="Pantry" Icon={Package} onPress={() => router.push('/grocery/pantry')} />
+            <QuickAction label="Scan slip" Icon={ScanLine} onPress={openScan} />
+          </QuickActionRow>
+        </View>
+
+        <SectionHeader title={SLOT_NOW[slot as keyof typeof SLOT_NOW] ?? 'Right now'} />
+        {ideas.length === 0 ? (
+          <Card>
+            <Text style={styles.body}>Add what's in your cupboard and meal ideas show up here.</Text>
             <Button
-              label="Add them to my list"
-              size="sm"
+              label="Add to pantry"
+              icon={Plus}
+              size="md"
               variant="secondary"
               style={{ marginTop: space.sm }}
-              onPress={() => add(view.low.map(x => x.item.name))}
+              onPress={() => router.push({ pathname: '/grocery/pantry', params: { add: '1' } })}
             />
-          </Card>
-        ) : null}
-
-        <SectionHeader title={`${SLOT_NOW[slot as keyof typeof SLOT_NOW] ?? 'Now'}, you can make`} />
-        {view.combos.makeable.length === 0 ? (
-          <Card>
-            <Text style={styles.body}>
-              Nothing from the meal list fits what's in your pantry yet. Add what you have, or see what's one thing short.
-            </Text>
           </Card>
         ) : (
           <Card padding="none">
-            {view.combos.makeable.slice(0, 4).map((c, i, arr) => (
-              <ListRow
-                key={c.idea.id}
-                title={c.idea.name}
-                subtitle={`${SLOT_LABEL[c.idea.slot]}${c.idea.est_cost ? ` · about ${formatRand(c.idea.est_cost)}` : ''}`}
-                Icon={ChefHat}
-                tone="food"
-                chevron
-                onPress={() => setRecipe(c)}
-                divider={i < arr.length - 1}
-              />
-            ))}
+            {ideas.map((x, i, arr) =>
+              x.need ? (
+                <ListRow
+                  key={x.combo.idea.id}
+                  title={x.combo.idea.name}
+                  subtitle={`Needs ${x.need.toLowerCase()}`}
+                  Icon={ChefHat}
+                  trailing={<Button label="+ List" size="sm" variant="secondary" onPress={() => add([x.need as string])} />}
+                  divider={i < arr.length - 1}
+                />
+              ) : (
+                <ListRow
+                  key={x.combo.idea.id}
+                  title={x.combo.idea.name}
+                  subtitle={x.combo.idea.est_cost ? `Ready to make · about ${formatRand(x.combo.idea.est_cost)}` : 'Ready to make'}
+                  Icon={ChefHat}
+                  chevron
+                  onPress={() => setRecipe(x.combo)}
+                  divider={i < arr.length - 1}
+                />
+              ),
+            )}
           </Card>
         )}
 
-        {view.combos.almost.length > 0 ? (
+        {view.low.length > 0 ? (
           <>
-            <SectionHeader title="One thing short" />
+            <SectionHeader
+              title="Running low"
+              action={{ label: 'Add all to list', onPress: () => add(view.low.map(x => x.item.name)) }}
+            />
             <Card padding="none">
-              {view.combos.almost.slice(0, 3).map((c, i, arr) => {
-                const need = needLabel(c.missing[0]);
-                return (
-                  <ListRow
-                    key={c.idea.id}
-                    title={c.idea.name}
-                    subtitle={`Needs ${need.toLowerCase()}`}
-                    Icon={ChefHat}
-                    tone="other"
-                    trailing={<Button label="+ List" size="sm" variant="secondary" onPress={() => add([need])} />}
-                    divider={i < arr.length - 1}
-                  />
-                );
-              })}
+              {view.low.slice(0, 4).map((x, i, arr) => (
+                <ListRow
+                  key={x.item.id}
+                  title={x.item.name}
+                  subtitle={x.days === 0 ? 'Out today' : x.days === 1 ? 'About a day left' : `About ${x.days} days left`}
+                  Icon={TriangleAlert}
+                  trailing={
+                    onList(x.item.name) ? (
+                      <Text style={styles.onList}>On list</Text>
+                    ) : (
+                      <Button label="+ List" size="sm" variant="secondary" onPress={() => add([x.item.name])} />
+                    )
+                  }
+                  divider={i < arr.length - 1}
+                />
+              ))}
             </Card>
           </>
         ) : null}
 
-        <SectionHeader title="Shopping and pantry" />
-        <Card padding="none">
-          <ListRow
-            title="Shopping list"
-            subtitle={
-              data.shopping.length === 0
-                ? 'Empty'
-                : `${data.shopping.length} ${data.shopping.length === 1 ? 'item' : 'items'}${view.listTotal ? `, about ${formatRand(view.listTotal)}` : ''}`
-            }
-            Icon={ShoppingBasket}
-            tone="lime"
-            chevron
-            onPress={() => router.push('/grocery/shopping')}
-          />
-          <ListRow
-            title="Pantry"
-            subtitle={`${view.stocked.length} ${view.stocked.length === 1 ? 'item' : 'items'} in stock`}
-            Icon={Package}
-            tone="food"
-            trailing={view.low.length ? <Pill label={`${view.low.length} low`} tone="tight" /> : undefined}
-            chevron
-            onPress={() => router.push('/grocery/pantry')}
-            divider={false}
-          />
-        </Card>
-        <Button
-          label="Go shopping"
-          icon={ShoppingBasket}
-          block
-          style={{ marginTop: space.md }}
-          onPress={() => router.push({ pathname: '/grocery/shopping', params: { mode: 'shop' } })}
-          accessibilityHint="Opens Shop mode: tick items as they go in your trolley and watch the total"
-        />
-        <View style={styles.twoButtons}>
-          <Button
-            label="Add to pantry"
-            icon={Plus}
-            variant="ghost"
-            size="md"
-            onPress={() => router.push({ pathname: '/grocery/pantry', params: { add: '1' } })}
-          />
-          <Button label="Scan a till slip" icon={ScanLine} variant="ghost" size="md" onPress={openScan} />
-        </View>
         {deals.map(d => (
           <View key={d.id} style={{ marginTop: space.md }}>
             <DealCard deal={d} onError={setToast} />
@@ -315,6 +287,20 @@ export default function FoodScreen() {
           </>
         ) : null}
       </Sheet>
+      <Sheet
+        visible={mealsOpen}
+        onClose={() => setMealsOpen(false)}
+        title="Meals a day"
+        footer={<Button label="Done" block onPress={() => setMealsOpen(false)} />}
+      >
+        <Text style={[styles.body, { marginBottom: space.sm }]}>How many times you eat on a normal day. Your food days follow this.</Text>
+        <Segmented
+          accessibilityLabel="Meals a day"
+          value={String(data.mealsPerDay)}
+          onChange={v => setMeals(Number(v))}
+          options={['2', '3', '4'].map(v => ({ value: v, label: v }))}
+        />
+      </Sheet>
       <Snackbar message={toast} onDismiss={() => setToast(null)} bottom={110} />
     </SafeAreaView>
   );
@@ -328,11 +314,13 @@ function createStyles(colors: ThemeColors) {
     headerWrap: { marginHorizontal: -space.md },
     numberBlock: { marginTop: space.xs },
     heroSub: { ...t.body, color: colors.textMedium },
-    heroBig: { ...t.hero, fontSize: 64, lineHeight: 72, letterSpacing: -2, color: colors.textDark },
+    heroBig: { ...t.hero, color: colors.textDark },
+    heroLine: { ...t.body, color: colors.textMedium, marginTop: 2 },
+    link: { fontFamily: t.h3.fontFamily, color: colors.greenText, textDecorationLine: 'underline' },
+    actions: { marginTop: space.lg },
+    onList: { ...t.caption, color: colors.textMedium },
     body: { ...t.body, color: colors.textMedium },
     bodyStrong: { ...t.bodyStrong, color: colors.textDark },
-    bannerRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
     inline: { flexDirection: 'row', alignItems: 'baseline', gap: 6 },
-    twoButtons: { flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', marginTop: space.xs },
   });
 }

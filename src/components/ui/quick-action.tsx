@@ -15,7 +15,7 @@ type Props = {
 };
 
 /** Tile with a label under it. Four in a row on Home. Only the lime one is filled; the rest carry colour in the icon. */
-export function QuickAction({ label, Icon, tone = 'lime', onPress, accessibilityHint }: Props) {
+export function QuickAction({ label, Icon, tone = 'neutral', onPress, accessibilityHint }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   return (
