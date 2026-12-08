@@ -65,6 +65,8 @@ export default function PantryScreen() {
   const withDays = stocked
     .map(i => ({ item: i, days: itemDaysLeft(i, stocked, data.mealsPerDay) }))
     .sort((a, b) => (a.days ?? 999) - (b.days ?? 999));
+  const onList = (name: string) => data.shopping.some(x => x.name.trim().toLowerCase() === name.trim().toLowerCase());
+  const lowNotListed = withDays.filter(x => x.days !== null && x.days <= 2 && !onList(x.item.name));
   const twoWeeksAgo = Date.now() - 14 * 86400000;
   const finished = data.pantry.filter(
     i => (i.portions_left ?? 0) <= 0 && (!i.finished_at || new Date(i.finished_at).getTime() >= twoWeeksAgo),
@@ -99,6 +101,13 @@ export default function PantryScreen() {
     if (next <= 0) setToast(`${item.name} finished. It's in Recently finished if you want to buy more.`);
   };
 
+  const addLow = async () => {
+    const names = lowNotListed.map(x => x.item.name);
+    const err = await addToShopping(names, data.shopping);
+    setToast(err ?? `${names.length === 1 ? names[0] : `${names.length} items`} added to your list.`);
+    if (!err) load();
+  };
+
   const addToList = async (item: PantryItem) => {
     const err = await addToShopping([item.name], data.shopping);
     setToast(err ?? `${item.name} added to your list.`);
@@ -121,6 +130,23 @@ export default function PantryScreen() {
         <Text style={styles.body}>
           At {data.mealsPerDay} meals a day. Tap Used after you cook with something. Hold an item to use more or mark it finished.
         </Text>
+
+        {lowNotListed.length > 0 ? (
+          <Card style={{ marginTop: space.md }}>
+            <Text style={styles.bodyStrong}>Running low</Text>
+            <Text style={[styles.body, { marginTop: 2 }]} numberOfLines={2}>
+              {lowNotListed.map(x => x.item.name).join(', ')}
+            </Text>
+            <Button
+              label={lowNotListed.length === 1 ? 'Add it to my list' : 'Add them to my list'}
+              icon={Plus}
+              size="sm"
+              variant="secondary"
+              style={{ marginTop: space.sm }}
+              onPress={addLow}
+            />
+          </Card>
+        ) : null}
 
         <SectionHeader title="Still here" />
         {withDays.length === 0 ? (

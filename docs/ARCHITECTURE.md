@@ -151,7 +151,7 @@ New: Splash -> Problem -> Signup (name + email, OTP) -> Verify -> Setup only if 
 - MTN lesson: neutral tiles with coloured icons, status as text, lime splash; Home smaller with a labelled pace line; Hobbies and Music categories; sheets stay above the keyboard; Shop mode adds by price and quantity, name optional
 - Gradient icons with no tiles, centred main buttons, Money in (extra money adds to the allowance until payday), food runway on Home
 - Home shows the balance (left this month) with the daily amount under it; pace bar marks today and fills with what's spent; tap a recent spend to fix or delete it
-- Food tightened: one short line under the days, meals a day behind a link, four quick actions (Shop, List, Pantry, Scan slip), one meal list (ready first, then one item short), Running low with + List per item
+- Food is a summary: the days, then rows for Meal ideas (new grocery/meals page), Shopping list and Pantry (Running low lives there), then Go shopping
 
 ## Open
 - **Supabase:** run `20261207_debit_orders.sql`, `20261207_grocery_v1.sql` and `20261207_deals.sql`; deploy `delete-account`
