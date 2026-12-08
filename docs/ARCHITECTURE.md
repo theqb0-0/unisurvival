@@ -24,10 +24,11 @@ src/
     calendar/index.tsx     Month view: spending colour per day, due dots, day detail; ?day=YYYY-MM-DD from the runway
     grocery/
       shopping.tsx         My list + Shop mode (trolley total, free after this, Done logs one Food expense, offers pantry)
-      pantry.tsx           Portions left, days left, Used / finished, recently finished, add with suggested portions
+      pantry.tsx           Portions left, days left, Running low (add to list), Used / finished, recently finished, add
+      meals.tsx            Meal ideas: ready to make now (recipe sheet), one thing short (+ List)
     (tabs)/
       _layout.tsx          Tab bar: Home, Money, centre + (opens Log sheet), Food, Me; Lucide icons
-      index.tsx            Home: hero (safe to spend today, pace pill, runway), quick actions, coming up, since payday, recent
+      index.tsx            Home: balance left, daily amount, pace bar, quick actions, food row, this month, coming up, recent (tap to fix)
       log.tsx              Not a screen: deep links to /log open the Log sheet over Home
       money.tsx            Money: spoken-for hero, Coming up / Debts (net position, add, settle) / Debit orders (add, remove)
       food.tsx             Food: food runway, meals a day, running low, makeable and one-short meals, shopping and pantry
