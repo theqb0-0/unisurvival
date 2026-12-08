@@ -168,12 +168,26 @@ New: Splash -> Problem -> Signup (name + email, OTP) -> Verify -> Setup only if 
 - **iOS icon:** `assets/expo.icon` is still the Expo template (iOS deferred)
 
 ## Planned features (in order)
-1. Grocery shopping calculator: running total per item, balance left after each add, saves one Food expense on done
-2. Commitments (subscriptions and debit orders) on Debts tab, subtracted from Home "safe to spend" before payday. Not included in debts net total.
-3. Pantry usage history / most-used analytics (Used already decrements quantity on Pantry screen)
-4. Receipt scan v1: on-device OCR, local parser, review screen (Edge Function `parse-receipt` shipped; app flow not yet)
-5. AI spending insights (code computes numbers, model writes copy), Pro only
-6. PayFast and Free/Pro tiers
+Built since this list was first written: grocery calculator (Shop mode), debit orders, pantry usage logging, receipt scan with Gemini.
+
+**Before the closed test**
+1. Notifications: payday, debit order or plan due tomorrow, food running low (expo-notifications, local first)
+2. Crash and error reporting (Sentry or similar) so tester crashes reach us
+3. Sign-up end to end on a real phone; fix the duplicate budget insert in setup
+4. Play listing: screenshots, short and long description, feature graphic, content rating
+
+**Money (first revenue)**
+5. Free and Pro tiers with payments (PayFast or Paystack); Pro holds AI insights, card linking and exports
+6. Card and bank linking: first read bank SMS or notifications on Android (no partner needed), later open banking (Stitch)
+7. Airtime, data and electricity in the app through a reseller (Flash or Kazang); the Data tile becomes Buy data
+8. AI spending insights (code computes numbers, model writes copy), Pro only
+9. Partner deals with real merchants (slots already built), plus sponsor slots for brands that want students
+
+**Ecosystem and later**
+10. Share pilot in one res (plan written), then group buying for res
+11. Food phase 2: measured rate of use, most and least used items
+12. Offline and low-data logging
+13. iOS (v1.5)
 
 (Money Tasks and Money Calendar are **shipped** in v1 UI; iterate on UX and calendar interactions rather than greenfield build.)
 
