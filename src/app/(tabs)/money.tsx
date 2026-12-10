@@ -157,7 +157,7 @@ export default function MoneyScreen() {
         </View>
 
         <View style={styles.numberBlock}>
-          <Text style={styles.heroSub}>Spoken for before payday</Text>
+          <Text style={styles.heroSub}>Upcoming payments before payday</Text>
           <View style={styles.inline}>
             <Amount value={view.spokenFor} size="xl" />
             <Text style={styles.heroSub}>of {formatRand(Math.max(view.left, 0))} left</Text>
@@ -171,7 +171,7 @@ export default function MoneyScreen() {
                 { value: view.ordersDue, color: cats.data.solid },
                 { value: view.tasksDue, color: cats.personal.solid },
               ]}
-              accessibilityLabel={`${formatRand(view.spokenFor)} spoken for: ${formatRand(view.owe)} debts, ${formatRand(view.ordersDue)} debit orders, ${formatRand(view.tasksDue)} planned payments`}
+              accessibilityLabel={`${formatRand(view.spokenFor)} in upcoming payments: ${formatRand(view.owe)} debts, ${formatRand(view.ordersDue)} debit orders, ${formatRand(view.tasksDue)} planned payments`}
             />
           </View>
           <View style={styles.legend}>
@@ -180,7 +180,7 @@ export default function MoneyScreen() {
             <Legend color={cats.personal.solid} label={`Planned ${formatRand(view.tasksDue)}`} styles={styles} />
           </View>
           <View style={styles.freeRow}>
-            <Text style={styles.heroText}>Free to use after that</Text>
+            <Text style={styles.heroText}>Available after upcoming payments</Text>
             <Amount value={view.free} size="lg" tone="positive" />
           </View>
           <View style={styles.inRow}>
@@ -189,13 +189,24 @@ export default function MoneyScreen() {
           </View>
         </View>
 
+        {data?.dataPerGb ? (
+          <Card style={{ marginTop: space.md }}>
+            <Text style={styles.heroText}>You pay about {formatRand(data.dataPerGb)} a GB for data</Text>
+            <Text style={[styles.muted, { marginTop: 2 }]}>
+              {data.dataPerGb > 60
+                ? 'Small daily bundles cost the most. A monthly or night bundle could stretch the same money further.'
+                : 'That is a good rate. Keep buying the same way.'}
+            </Text>
+          </Card>
+        ) : null}
+
         <View style={{ marginTop: space.lg }}>
           <Segmented
             accessibilityLabel="Money views"
             value={tab}
             onChange={setTab}
             options={[
-              { value: 'upcoming', label: 'Coming up' },
+              { value: 'upcoming', label: 'Upcoming' },
               { value: 'debts', label: 'Debts' },
               { value: 'orders', label: 'Debit orders' },
             ]}
@@ -298,8 +309,8 @@ export default function MoneyScreen() {
                 {data.orders.length === 0 ? (
                   <Card>
                     <Text style={styles.body}>
-                      Add the things that leave your account every month, like a phone contract or Spotify. They come off what's
-                      safe to spend before they hit.
+                      Add the things that leave your account every month, like a phone contract or Spotify. They come off your
+                      available money before they hit.
                     </Text>
                   </Card>
                 ) : (

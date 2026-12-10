@@ -14,6 +14,8 @@ type Props = {
   dayLabel: string;
   /** Rand ahead (positive) or behind (negative) an even pace. */
   aheadBy: number;
+  /** When behind: what gets them to payday, e.g. "R25 a day gets you to payday". Never a verdict. */
+  plan?: string;
   /** Right-hand caption, e.g. "Payday in 14 days". */
   note?: string;
   onPress?: () => void;
@@ -23,7 +25,7 @@ type Props = {
  * The month at a glance. The marker is today, the fill is what you've spent.
  * Fill short of the marker: your money is outlasting the month.
  */
-export function PaceBar({ spent, elapsed, dayLabel, aheadBy, note, onPress }: Props) {
+export function PaceBar({ spent, elapsed, dayLabel, aheadBy, plan, note, onPress }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const used = Math.max(0, Math.min(1, spent));
@@ -43,14 +45,14 @@ export function PaceBar({ spent, elapsed, dayLabel, aheadBy, note, onPress }: Pr
     };
   }, [grow, used]);
 
-  const status = ahead ? `${formatRand(aheadBy)} ahead` : `${formatRand(-aheadBy)} behind`;
+  const status = ahead ? `${formatRand(aheadBy)} ahead of plan` : (plan ?? 'Stick to the plan');
 
   return (
     <Pressable
       onPress={onPress}
       disabled={!onPress}
       accessibilityRole={onPress ? 'button' : 'text'}
-      accessibilityLabel={`${Math.round(used * 100)}% of your money spent, ${dayLabel}. ${status} of an even pace.`}
+      accessibilityLabel={`${Math.round(used * 100)}% of your money spent, ${dayLabel}. ${status}.`}
       accessibilityHint={onPress ? 'Opens your calendar' : undefined}
     >
       <View style={styles.row}>

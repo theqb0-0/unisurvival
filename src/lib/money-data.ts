@@ -10,7 +10,20 @@ import { supabase } from './supabase';
  * "Spoken for" = debts you owe + debit orders and planned payments due before payday.
  */
 
-export type Profile = { name: string | null; allowance: number | null; payday: number | null };
+export type Profile = {
+  name: string | null;
+  allowance: number | null;
+  payday: number | null;
+  cycle_start?: string | null;
+  late_until?: string | null;
+  food_budget?: number | null;
+  cooks?: boolean | null;
+};
+
+/** The pay cycle for a profile, with "money arrived" and "allowance late" applied. */
+export function cycleFor(p: Profile | null | undefined, now = new Date()) {
+  return payCycle(p?.payday, now, { cycleStart: p?.cycle_start, lateUntil: p?.late_until });
+}
 export type Txn = { id: string; category: string; amount: number; note: string | null; date: string };
 export type MoneyTask = { id: string; title: string; amount: number | null; due_date: string; type: string };
 export type Debt = {
@@ -36,7 +49,17 @@ export type MoneyData = {
   errors: string[];
   /** No session and no dev mock: send to onboarding. */
   signedOut: boolean;
+  /** Average rand per GB of data bought in the last 90 days, when bundle sizes were logged. */
+  dataPerGb?: number | null;
 };
+
+/** Rand per GB across bundles that have a size. Null when there's nothing to average. */
+export function perGb(rows: { amount: number; data_mb: number | null }[]): number | null {
+  const sized = rows.filter(r => r.data_mb && r.data_mb > 0);
+  const mb = sized.reduce((s, r) => s + (r.data_mb ?? 0), 0);
+  if (!mb) return null;
+  return Math.round((sized.reduce((s, r) => s + Number(r.amount), 0) / mb) * 1024);
+}
 
 function mock(): MoneyData {
   const cycle = payCycle(1);
@@ -69,7 +92,22 @@ function mock(): MoneyData {
     ordersMissing: false,
     errors: [],
     signedOut: false,
+    dataPerGb: 29,
   };
+}
+
+/** Profile with the newer columns; falls back to the basics if the month_rescue migration hasn't run yet. */
+export async function loadProfile(userId: string): Promise<{ profile: Profile } | { error: string }> {
+  const full = await supabase
+    .from('profiles')
+    .select('name, allowance, payday, cycle_start, late_until, food_budget, cooks')
+    .eq('id', userId)
+    .single();
+  if (!full.error) return { profile: full.data as Profile };
+  if (!isMissingTable(full.error)) return { error: full.error.message };
+  const basic = await supabase.from('profiles').select('name, allowance, payday').eq('id', userId).single();
+  if (basic.error) return { error: basic.error.message };
+  return { profile: basic.data as Profile };
 }
 
 export async function loadMoney(): Promise<MoneyData> {
@@ -79,15 +117,12 @@ export async function loadMoney(): Promise<MoneyData> {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return DEV_MOCK ? mock() : { ...empty, signedOut: true };
 
-  const { data: p, error: pErr } = await supabase
-    .from('profiles')
-    .select('name, allowance, payday')
-    .eq('id', user.id)
-    .single();
-  if (pErr) return { ...empty, errors: [`Couldn't load your profile. ${pErr.message}`] };
+  const p = await loadProfile(user.id);
+  if ('error' in p) return { ...empty, errors: [`Couldn't load your profile. ${p.error}`] };
 
-  const cycle = payCycle((p as Profile).payday);
-  const [tx, inc, tk, db, dO] = await Promise.all([
+  const cycle = cycleFor(p.profile);
+  const since = new Date(Date.now() - 90 * 86400000).toISOString();
+  const [tx, inc, tk, db, dO, dm] = await Promise.all([
     supabase
       .from('transactions')
       .select('id, category, amount, note, date')
@@ -121,6 +156,14 @@ export async function loadMoney(): Promise<MoneyData> {
       .eq('user_id', user.id)
       .eq('active', true)
       .order('day_of_month', { ascending: true }),
+    // Bundle sizes are optional and live in a newer column; a missing column just means no figure.
+    supabase
+      .from('transactions')
+      .select('amount, data_mb')
+      .eq('user_id', user.id)
+      .eq('category', 'Data')
+      .not('data_mb', 'is', null)
+      .gte('date', since),
   ]);
 
   const errors: string[] = [];
@@ -132,7 +175,7 @@ export async function loadMoney(): Promise<MoneyData> {
   if (dO.error && !ordersMissing) errors.push(`Couldn't load your debit orders. ${dO.error.message}`);
 
   return {
-    profile: p as Profile,
+    profile: p.profile,
     txns: (tx.data as Txn[]) || [],
     income: (inc.data as Txn[]) || [],
     tasks: (tk.data as MoneyTask[]) || [],
@@ -141,6 +184,7 @@ export async function loadMoney(): Promise<MoneyData> {
     ordersMissing,
     errors,
     signedOut: false,
+    dataPerGb: dm.error ? null : perGb((dm.data as { amount: number; data_mb: number | null }[]) || []),
   };
 }
 
@@ -183,7 +227,7 @@ export function summarise(
   d: Pick<MoneyData, 'profile' | 'txns' | 'tasks' | 'debts' | 'orders'> & Partial<Pick<MoneyData, 'income'>>,
   now = new Date(),
 ): MoneySummary {
-  const cycle = payCycle(d.profile?.payday, now);
+  const cycle = cycleFor(d.profile, now);
   const extra = (d.income ?? []).reduce((s, x) => s + Number(x.amount), 0);
   const allowance = (Number(d.profile?.allowance) || 0) + extra;
   const spent = d.txns.reduce((s, x) => s + Number(x.amount), 0);

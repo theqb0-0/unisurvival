@@ -325,7 +325,7 @@ export default function ShoppingScreen() {
             </View>
             {free !== null ? (
               <View style={{ alignItems: 'flex-end' }}>
-                <Text style={styles.footLabel}>Free after this</Text>
+                <Text style={styles.footLabel}>Left after this shop</Text>
                 <Amount value={Math.max(0, free - total)} size="lg" tone={free - total >= 0 ? 'positive' : 'muted'} />
               </View>
             ) : null}

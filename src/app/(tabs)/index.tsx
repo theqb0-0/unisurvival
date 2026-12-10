@@ -18,6 +18,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, RefreshControl, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { EditTxnSheet } from '../../components/edit-txn-sheet';
+import { MatchBalanceSheet, PaydaySheet } from '../../components/month-sheets';
 import { useLogSheet } from '../../components/log-sheet';
 import { loadFood } from '../../lib/food-data';
 import { foodRunway, itemDaysLeft } from '../../lib/grocery';
@@ -41,8 +42,8 @@ import {
 import type { TileTone } from '../../components/ui';
 import { categoryByKey, categoryFor } from '../../lib/categories';
 import { getGreetingLang, greet, GreetingLang } from '../../lib/greeting';
-import { loadRecap, markIntroSeen, markRecapSeen, Recap, shouldShowIntro, shouldShowRecap } from '../../lib/recap';
-import { isoDate, Pace, PACE_LABEL, payCycle } from '../../lib/cycle';
+import { loadRecap, markCheckin, markIntroSeen, markRecapSeen, Recap, shouldShowIntro, shouldShowRecap } from '../../lib/recap';
+import { isoDate, Pace, PACE_LABEL, parseLocal, payCycle } from '../../lib/cycle';
 import { formatRand, formatShortDate } from '../../lib/format';
 import { loadMoney, MoneyData, summarise, Txn, UpcomingItem } from '../../lib/money-data';
 import type { ThemeColors } from '../../theme/colors';
@@ -73,7 +74,9 @@ export default function HomeScreen() {
   const [intro, setIntro] = useState(false);
   const [recap, setRecap] = useState<Recap | null>(null);
   const [editing, setEditing] = useState<Txn | null>(null);
-  const [food, setFood] = useState<{ days: number | null; low: number } | null>(null);
+  const [food, setFood] = useState<{ days: number | null; low: number; meals: number; cooks: boolean; budget: number | null; spent: number } | null>(null);
+  const [paydayOpen, setPaydayOpen] = useState(false);
+  const [matchOpen, setMatchOpen] = useState(false);
   const [recapOpen, setRecapOpen] = useState(false);
 
   const load = useCallback(async () => {
@@ -89,17 +92,18 @@ export default function HomeScreen() {
     const f = await loadFood();
     if (f.errors.length && !d.errors.length) setToast(f.errors[0]);
     const stocked = f.pantry.filter(i => (i.portions_left ?? 0) > 0);
-    setFood(
-      stocked.length
-        ? {
-            days: foodRunway(stocked, f.mealsPerDay).days,
-            low: stocked.filter(i => {
-              const x = itemDaysLeft(i, stocked, f.mealsPerDay);
-              return x !== null && x <= 2;
-            }).length,
-          }
-        : { days: null, low: 0 },
-    );
+    setFood({
+      days: stocked.length ? foodRunway(stocked, f.mealsPerDay).days : null,
+      low: stocked.filter(i => {
+        const x = itemDaysLeft(i, stocked, f.mealsPerDay);
+        return x !== null && x <= 2;
+      }).length,
+      meals: f.mealsPerDay,
+      cooks: f.cooks,
+      budget: f.foodBudget,
+      spent: f.foodSpent,
+    });
+    markCheckin();
     if (d.profile?.allowance && (await shouldShowRecap(payCycle(d.profile.payday)))) {
       const r = await loadRecap(d.profile.payday, Number(d.profile.allowance));
       if (r.error) setToast(r.error);
@@ -155,6 +159,33 @@ export default function HomeScreen() {
   // Even pace: by today you'd have spent this share of the month's money.
   const elapsed = cycle.today / cycle.days;
   const aheadBy = Math.round(view.allowance * elapsed - view.spent);
+  // Payday check: shown around payday, while an allowance is late, or if a late date has passed.
+  const todayIso = isoDate(new Date());
+  const lateSet = !!data?.profile?.late_until;
+  const lateActive = lateSet && (data?.profile?.late_until ?? '') >= todayIso;
+  // Until they confirm the money landed, ask in the first 3 days of a cycle (and the day before payday).
+  const startIso = data?.profile?.cycle_start ?? null;
+  const landedRecently = !!startIso && Date.now() - (parseLocal(startIso)?.getTime() ?? 0) < 6 * 86400000;
+  const nearPayday = (cycle.today <= 3 || cycle.daysToPayday <= 1) && !landedRecently;
+  // A plain plan: the week ahead early in the month, the rest of the month in the second half.
+  const weekday = new Date().getDay();
+  const secondHalf = cycle.today > cycle.days * 0.45 && cycle.daysToCover >= 3;
+  const foodShortDays = food && food.cooks && food.days !== null ? Math.max(0, cycle.daysToCover - food.days) : 0;
+  const shopping = Math.round((foodShortDays * (food?.meals ?? 3) * 13) / 10) * 10;
+  const planCard = secondHalf
+    ? {
+        title: `The last ${cycle.daysToCover} days`,
+        body: `${formatRand(view.free)} for ${cycle.daysToCover} days is about ${formatRand(view.safeToday)} a day.${
+          food && food.cooks && food.days !== null
+            ? shopping > 0
+              ? ` Your food covers ${food.days} of them; about ${formatRand(shopping)} of shopping covers the rest.`
+              : ' Your food covers it. Keep going.'
+            : ''
+        }`,
+      }
+    : weekday === 1 || weekday === 2
+      ? { title: 'This week', body: `About ${formatRand(view.safeToday * 7)} to spend over the next 7 days. A fresh week, a fresh start.` }
+      : null;
   // The status word follows the bar, so the two never disagree.
   const paceTone: Pace = aheadBy >= 0 ? 'good' : -aheadBy > view.allowance * 0.1 ? 'slow' : 'tight';
   const goal = view.upcoming.find(u => u.kind === 'task' && u.type === 'save');
@@ -182,15 +213,20 @@ export default function HomeScreen() {
         {needsSetup ? (
           <Card style={{ marginTop: space.md }}>
             <Text style={styles.cardTitle}>Set up your month</Text>
-            <Text style={[styles.body, { marginTop: 4 }]}>Add your allowance and payday to see what's safe to spend each day.</Text>
+            <Text style={[styles.body, { marginTop: 4 }]}>Add your allowance and payday to see how far your money goes.</Text>
             <Button label="Set up my month" link style={{ marginTop: space.md }} onPress={() => router.push('/me')} />
           </Card>
         ) : (
           <View style={styles.numberBlock}>
-            <Text style={styles.body}>Left this month</Text>
+            <Text style={styles.body}>Money left until payday</Text>
             <Amount value={Math.max(view.left, 0)} size="hero" />
+            {view.spokenFor > 0 ? (
+              <Text style={styles.daily}>
+                <Text style={styles.dailyStrong}>{formatRand(view.free)}</Text> available after upcoming payments
+              </Text>
+            ) : null}
             <Text style={styles.daily}>
-              About <Text style={styles.dailyStrong}>{formatRand(view.safeToday)} a day</Text> until payday
+              That's about <Text style={styles.dailyStrong}>{formatRand(view.safeToday)} a day</Text>
             </Text>
             <View style={{ marginTop: space.md }}>
               <PaceBar
@@ -198,6 +234,7 @@ export default function HomeScreen() {
                 elapsed={elapsed}
                 dayLabel={`Day ${cycle.today} of ${cycle.days}`}
                 aheadBy={aheadBy}
+                plan={`${formatRand(view.safeToday)} a day gets you to payday`}
                 note={paydayLine}
                 onPress={() => router.push({ pathname: '/calendar', params: { day: isoDate(new Date()) } })}
               />
@@ -205,8 +242,29 @@ export default function HomeScreen() {
             {view.left < 0 ? (
               <Text style={[styles.body, { marginTop: space.xs }]}>{formatRand(-view.left)} over this month</Text>
             ) : null}
+            <Text style={styles.matchLink} onPress={() => setMatchOpen(true)} accessibilityRole="button">
+              Balance not right? <Text style={styles.matchStrong}>Match your bank</Text>
+            </Text>
           </View>
         )}
+
+        {!needsSetup && (lateSet || nearPayday) ? (
+          <Card style={{ marginTop: space.md }} onPress={() => setPaydayOpen(true)} accessibilityLabel="Payday check">
+            <Text style={styles.cardTitle}>
+              {lateActive ? `Allowance late: planning until ${formatShortDate(data?.profile?.late_until ?? '')}` : paydayLine === 'Payday today' ? 'Payday today. Did your money land?' : `${paydayLine}. Did your money land?`}
+            </Text>
+            <Text style={[styles.body, { marginTop: 2 }]}>
+              {lateActive ? 'Tap for your plan, help, or to say it arrived.' : 'Tap when it arrives, or if it is late. Outlast re-plans either way.'}
+            </Text>
+          </Card>
+        ) : null}
+
+        {!needsSetup && planCard ? (
+          <Card style={{ marginTop: space.md }}>
+            <Text style={styles.cardTitle}>{planCard.title}</Text>
+            <Text style={[styles.body, { marginTop: 2 }]}>{planCard.body}</Text>
+          </Card>
+        ) : null}
 
         {recap ? (
           <Card
@@ -243,11 +301,19 @@ export default function HomeScreen() {
           </QuickActionRow>
         </View>
 
-        {food ? (
+        {food && food.cooks ? (
           <Card padding="none" style={{ marginTop: space.lg }}>
             <ListRow
               title={food.days === null ? 'Food: time to stock up' : `Food covers about ${food.days} ${food.days === 1 ? 'day' : 'days'}`}
-              subtitle={food.low ? `${food.low} running low` : food.days === null ? 'Add what you have to see your food runway' : 'Pantry and meal ideas'}
+              subtitle={
+                food.budget
+                  ? `${formatRand(Math.max(food.budget - food.spent, 0))} of ${formatRand(food.budget)} food money left${food.low ? `, ${food.low} running low` : ''}`
+                  : food.low
+                    ? `${food.low} running low`
+                    : food.days === null
+                      ? 'Add what you have to see how long it lasts'
+                      : 'Pantry and meal ideas'
+              }
               Icon={Salad}
               onPress={() => router.push('/food')}
             />
@@ -293,10 +359,10 @@ export default function HomeScreen() {
           </Card>
         ) : null}
 
-        <SectionHeader title="Coming up" action={{ label: 'See all', onPress: () => router.push('/money') }} />
+        <SectionHeader title="Upcoming" action={{ label: 'See all', onPress: () => router.push('/money') }} />
         {upcoming.length === 0 ? (
           <Card>
-            <Text style={styles.body}>Plan a payment or a saving goal, and it comes off what's safe to spend before it's due.</Text>
+            <Text style={styles.body}>Plan a payment or a saving goal. It comes off your available money before it's due.</Text>
             <Button label="Plan something" size="md" variant="secondary" icon={Plus} style={{ marginTop: space.md }} onPress={() => router.push('/tasks')} />
           </Card>
         ) : (
@@ -345,6 +411,29 @@ export default function HomeScreen() {
         ) : null}
       </ScrollView>
 
+      <PaydaySheet
+        visible={paydayOpen}
+        lateUntil={lateActive && data?.profile?.late_until ? parseLocal(data.profile.late_until) : null}
+        left={view.free}
+        foodDays={food && food.cooks ? food.days : null}
+        onClose={() => setPaydayOpen(false)}
+        onDone={msg => {
+          setPaydayOpen(false);
+          setToast(msg);
+          load();
+        }}
+      />
+      <MatchBalanceSheet
+        visible={matchOpen}
+        left={view.left}
+        onClose={() => setMatchOpen(false)}
+        onDone={msg => {
+          setMatchOpen(false);
+          setToast(msg);
+          load();
+        }}
+      />
+
       <EditTxnSheet
         txn={editing}
         onClose={() => setEditing(null)}
@@ -374,8 +463,8 @@ export default function HomeScreen() {
         }
       >
         {[
-          { Icon: Wallet, title: 'One number a day', body: 'Safe to spend today is what you can use and still make it to payday.' },
-          { Icon: ChartNoAxesColumn, title: 'The runway', body: 'Each bar is a day until payday. Past days take the colour of what you spent on.' },
+          { Icon: Wallet, title: 'What you can spend', body: 'Money left, minus upcoming payments, shared over the days to payday.' },
+          { Icon: ChartNoAxesColumn, title: 'The month bar', body: 'The line is today. The green is what you have spent. Stay behind the line and you make it.' },
           { Icon: Plus, title: 'Tap + when you spend', body: 'Two taps to log it. Your number updates straight away.' },
         ].map(step => (
           <View key={step.title} style={styles.introRow}>
@@ -440,6 +529,10 @@ export default function HomeScreen() {
                 <Text style={styles.statNum}>{recap.noSpendDays}</Text>
               </View>
             </View>
+            <Text style={[styles.body, { marginTop: space.sm }]}>
+              {recap.kept >= 0 ? 'You made it to payday. ' : 'A tight one, and you got through it. '}
+              {recap.checkins > 0 ? `You checked in on ${recap.checkins} of ${recap.days} days.` : ''}
+            </Text>
             <Text style={[styles.recapTitle, { marginTop: space.md }]}>Where it went</Text>
             {recap.top.map(([key, value]) => (
               <View key={key} style={styles.barRow}>
@@ -467,6 +560,8 @@ function createStyles(colors: ThemeColors) {
     greetRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm, marginTop: space.md },
     greeting: { ...t.h2, color: colors.textDark, flexShrink: 1 },
     numberBlock: { marginTop: space.md },
+    matchLink: { ...t.caption, color: colors.textMedium, marginTop: space.sm, paddingVertical: 6 },
+    matchStrong: { ...t.caption, color: colors.textDark, textDecorationLine: 'underline' },
     hint: { ...t.caption, color: colors.textMedium, marginTop: -4, marginBottom: space.xs },
     daily: { ...t.body, color: colors.textMedium, marginTop: 2 },
     dailyStrong: { fontFamily: t.h3.fontFamily, color: colors.textDark },

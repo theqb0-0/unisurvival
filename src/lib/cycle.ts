@@ -34,12 +34,33 @@ export type Cycle = {
   daysToCover: number;
 };
 
-export function payCycle(payday: number | null | undefined, now: Date = new Date()): Cycle {
+export type CycleOverrides = {
+  /** The day the money actually landed ("My money arrived"). Starts the month from that day. */
+  cycleStart?: string | null;
+  /** A late allowance now expected on this day ("My allowance is late"). The money must last until then. */
+  lateUntil?: string | null;
+};
+
+export function payCycle(payday: number | null | undefined, now: Date = new Date(), o: CycleOverrides = {}): Cycle {
   const p = Number.isFinite(Number(payday)) && Number(payday) >= 1 ? Math.min(31, Math.round(Number(payday))) : 1;
   const today = startOfDay(now);
   let start = paydayIn(today.getFullYear(), today.getMonth(), p);
   if (start > today) start = paydayIn(today.getFullYear(), today.getMonth() - 1, p);
-  const end = paydayIn(start.getFullYear(), start.getMonth() + 1, p);
+  let end = paydayIn(start.getFullYear(), start.getMonth() + 1, p);
+
+  // The money landed on a different day than payday: the month starts when it landed.
+  const landed = o.cycleStart ? parseLocal(o.cycleStart) : null;
+  if (landed && landed <= today && daysBetween(landed, today) < 45) {
+    start = startOfDay(landed);
+    end = paydayIn(start.getFullYear(), start.getMonth() + 1, p);
+    // Money that lands just before payday covers the payday after next.
+    if (daysBetween(start, end) < 14) end = paydayIn(start.getFullYear(), start.getMonth() + 2, p);
+    while (end <= today) end = paydayIn(end.getFullYear(), end.getMonth() + 1, p);
+  }
+  // The next allowance is late: stretch this month until it's expected.
+  const late = o.lateUntil ? parseLocal(o.lateUntil) : null;
+  if (late && late > today) end = startOfDay(late);
+
   const days = daysBetween(start, end);
   const position = daysBetween(start, today) + 1;
   const daysToPayday = daysBetween(today, end);
@@ -84,6 +105,6 @@ export function pace(safeToday: number, allowance: number, cycleDays: number): P
 
 export const PACE_LABEL: Record<Pace, string> = {
   good: 'On track',
-  tight: 'Tight week',
-  slow: 'Go slow',
+  tight: 'Slow down a little',
+  slow: 'Stick to the plan',
 };

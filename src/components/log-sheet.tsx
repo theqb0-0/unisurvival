@@ -12,6 +12,7 @@ import {
 } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { CATEGORIES, categoryFor } from '../lib/categories';
+import { isMissingTable } from '../lib/debit-orders';
 import { DEV_MOCK } from '../lib/dev';
 import { formatRand } from '../lib/format';
 import { supabase } from '../lib/supabase';
@@ -37,6 +38,9 @@ type LogSheetValue = {
 };
 
 const LogSheetContext = createContext<LogSheetValue | undefined>(undefined);
+
+const DATA_SIZES = [500, 1024, 2048, 5120, 10240];
+const sizeLabel = (mb: number) => (mb >= 1024 ? `${Math.round(mb / 1024)}GB` : `${mb}MB`);
 
 export function useLogSheet() {
   const ctx = useContext(LogSheetContext);
@@ -156,12 +160,14 @@ function LogSheetBody({ visible, initialCategory, onClose, onScan, onIncome, onS
   const [amount, setAmount] = useState('');
   const [category, setCategory] = useState<string | null>(initialCategory ?? null);
   const [note, setNote] = useState('');
+  const [dataMb, setDataMb] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [recent, setRecent] = useState<Txn[]>([]);
 
   useEffect(() => {
     if (!visible) return;
+    setDataMb(null);
     let cancelled = false;
     (async () => {
       const { data: { user } } = await supabase.auth.getUser();
@@ -201,6 +207,9 @@ function LogSheetBody({ visible, initialCategory, onClose, onScan, onIncome, onS
   const money = hasAmount ? formatRand(value, { cents: !Number.isInteger(value) }) : '';
   const buttonLabel = !category ? 'Pick a category' : !hasAmount ? 'Enter an amount' : `Log ${money} to ${category}`;
 
+  const isData = category === 'Data';
+  const perGb = isData && dataMb && hasAmount ? Math.round((value / dataMb) * 1024) : null;
+
   const pick = (label: string) => {
     setCategory(label);
     setError(null);
@@ -230,14 +239,17 @@ function LogSheetBody({ visible, initialCategory, onClose, onScan, onIncome, onS
       return;
     }
 
-    const { error: err } = await supabase.from('transactions').insert({
+    const row: Record<string, unknown> = {
       user_id: user.id,
       amount: value,
       category,
-      note: note.trim() || null,
+      note: note.trim() || (isData && dataMb ? sizeLabel(dataMb) : null),
       type: 'expense',
       date: new Date().toISOString(),
-    });
+    };
+    let { error: err } = await supabase.from('transactions').insert(isData && dataMb ? { ...row, data_mb: dataMb } : row);
+    // Older databases have no data_mb column; save the spend anyway.
+    if (err && isData && dataMb && isMissingTable(err)) ({ error: err } = await supabase.from('transactions').insert(row));
     setSaving(false);
     if (err) {
       setError(`Couldn't save that. ${err.message}`);
@@ -355,6 +367,28 @@ function LogSheetBody({ visible, initialCategory, onClose, onScan, onIncome, onS
         ))}
       </ScrollView>
 
+      {isData ? (
+        <>
+          <Text style={styles.label}>How much data?</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.chipRow}>
+            {DATA_SIZES.map(mb => (
+              <Chip
+                key={mb}
+                label={sizeLabel(mb)}
+                selected={dataMb === mb}
+                onPress={() => setDataMb(dataMb === mb ? null : mb)}
+                accessibilityLabel={`Bundle size ${sizeLabel(mb)}`}
+              />
+            ))}
+          </ScrollView>
+          {perGb ? (
+            <Text style={styles.hintLine}>
+              That's {formatRand(perGb)} a GB.{perGb > 60 ? ' Monthly or night bundles usually cost less per GB.' : ' A good price.'}
+            </Text>
+          ) : null}
+        </>
+      ) : null}
+
       <View style={styles.noteRow}>
         <NotebookPen size={18} color={colors.textMedium} />
         <TextInput
@@ -394,6 +428,7 @@ function createStyles(colors: ThemeColors) {
     },
     amountPrefix: { ...amountFont, fontSize: 28, color: colors.textMedium, marginRight: 4 },
     amountInput: { ...amountFont, flex: 1, minWidth: 0, fontSize: 28, color: colors.textDark, paddingVertical: space.xs },
+    hintLine: { ...t.caption, color: colors.textMedium, marginTop: 4 },
     noteRow: {
       flexDirection: 'row',
       alignItems: 'center',

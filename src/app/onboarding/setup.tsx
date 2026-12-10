@@ -99,7 +99,7 @@ export default function SetupScreen() {
       return;
     }
 
-    router.replace('/(tabs)');
+    router.replace('/onboarding/cupboard');
   };
 
   return (

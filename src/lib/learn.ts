@@ -11,18 +11,18 @@ export const GUIDES: Guide[] = [
     minutes: 2,
     body: [
       'Big numbers lie. R1 500 feels like a lot on the 1st and like nothing on the 20th. A daily number tells the truth.',
-      'Outlast takes what you have left, subtracts what is already spoken for (debts, debit orders, payments you planned), and spreads the rest over the days until payday. That is your safe to spend today.',
+      'Outlast takes the money you have left, takes off your upcoming payments (debts, debit orders, payments you planned), and shares the rest over the days until payday. That is your daily amount.',
       'Spend less than it today and tomorrow\'s number goes up. Spend more and it goes down. You never have to do the maths yourself.',
     ],
   },
   {
     id: 'spoken-for',
-    title: 'Pay the spoken-for money first',
+    title: 'Pay upcoming payments first',
     minutes: 2,
     body: [
       'Some of your money is already taken before you touch it: the phone contract, the R50 you owe a friend, a Payflex instalment.',
       'Treat that money as gone. Add it in Money, and Home stops pretending you can spend it.',
-      'When a debt is paid, tap Settle. The spoken-for number drops and your daily number grows. That feels good, and it should.',
+      'When a debt is paid, tap Settle. Your upcoming payments drop and your daily amount grows. That feels good, and it should.',
     ],
   },
   {

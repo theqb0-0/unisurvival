@@ -40,8 +40,8 @@ export default function ProblemScreen() {
           </View>
         </View>
         <Text style={styles.body}>
-          Then you borrow from someone who can't afford it either. Outlast shows you one number a day, so the money reaches
-          payday and you don't have to ask.
+          Then you borrow from someone who can't afford it either. Outlast shows what you can spend each day and how long your
+          food lasts. Allowance late? It re-plans with you.
         </Text>
       </View>
 

@@ -108,13 +108,13 @@ export default function PlansScreen() {
     <SafeAreaView style={styles.safe} edges={['top']}>
       <Header back eyebrow="Money" title="Plans" right={<IconButton Icon={Plus} label="Add a plan" onPress={() => setAdding(true)} />} />
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.body}>Payments and savings with a date. They show on your runway and come off what's safe to spend.</Text>
+        <Text style={styles.body}>Payments and savings with a date. They come off your available money before they're due.</Text>
         <View style={{ marginTop: space.md }}>
           <Segmented
             value={view}
             onChange={setView}
             options={[
-              { value: 'open', label: `Coming up (${tasks.filter(x => x.status === 'open').length})` },
+              { value: 'open', label: `Upcoming (${tasks.filter(x => x.status === 'open').length})` },
               { value: 'done', label: 'Done' },
             ]}
           />

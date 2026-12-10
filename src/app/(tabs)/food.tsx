@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLogSheet } from '../../components/log-sheet';
 import { Snackbar } from '../../components/snackbar';
 import {
+  Bar,
   Button,
   Card,
   DealCard,
@@ -18,6 +19,7 @@ import { formatRand } from '../../lib/format';
 import { Deal, loadDeals } from '../../lib/deals';
 import { addToShopping, FoodData, loadFood } from '../../lib/food-data';
 import { combos, foodRunway, itemDaysLeft, slotNow } from '../../lib/grocery';
+import { setFoodSetup } from '../../lib/month';
 import { supabase } from '../../lib/supabase';
 import type { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
@@ -139,22 +141,54 @@ export default function FoodScreen() {
           </Card>
         ) : null}
 
-        <View style={styles.numberBlock}>
-          <Text style={styles.heroSub}>Your food lasts about</Text>
-          <Text style={styles.heroBig}>
-            {runway.days === null ? 'Stock up' : `${runway.days} ${runway.days === 1 ? 'day' : 'days'}`}
-          </Text>
-          <Text style={styles.heroLine}>
-            {runway.days === null
-              ? 'Add a staple like rice, pap or bread.'
-              : runway.limiting === 'staples'
-                ? 'Staples run out first.'
-                : 'Sides run out first.'}{' '}
-            <Text style={styles.link} onPress={() => setMealsOpen(true)} accessibilityRole="button">
-              {data.mealsPerDay} meals a day
+        {data.cooks ? (
+          <View style={styles.numberBlock}>
+            <Text style={styles.heroSub}>Your food lasts about</Text>
+            <Text style={styles.heroBig}>
+              {runway.days === null ? 'Stock up' : `${runway.days} ${runway.days === 1 ? 'day' : 'days'}`}
             </Text>
-          </Text>
-        </View>
+            <Text style={styles.heroLine}>
+              {runway.days === null
+                ? 'Add a staple like rice, pap or bread.'
+                : runway.limiting === 'staples'
+                  ? 'Staples run out first.'
+                  : 'Sides run out first.'}{' '}
+              <Text style={styles.link} onPress={() => setMealsOpen(true)} accessibilityRole="button">
+                {data.mealsPerDay} meals a day
+              </Text>
+            </Text>
+          </View>
+        ) : (
+          <Card>
+            <Text style={styles.bodyStrong}>Meals from your res</Text>
+            <Text style={[styles.body, { marginTop: 4 }]}>
+              Food planning is off, so Outlast just tracks what you spend on food and snacks. Started cooking?
+            </Text>
+            <Button
+              label="I cook for myself now"
+              size="sm"
+              variant="secondary"
+              style={{ marginTop: space.sm }}
+              onPress={async () => {
+                const err = await setFoodSetup({ cooks: true });
+                setToast(err ?? 'Food planning is on.');
+                if (!err) load();
+              }}
+            />
+          </Card>
+        )}
+
+        {data.foodBudget ? (
+          <View style={styles.budget}>
+            <View style={styles.budgetHead}>
+              <Text style={styles.bodyStrong}>Food money</Text>
+              <Text style={styles.body}>
+                {formatRand(Math.max(data.foodBudget - data.foodSpent, 0))} of {formatRand(data.foodBudget)} left
+              </Text>
+            </View>
+            <Bar value={Math.min(data.foodSpent, data.foodBudget)} max={data.foodBudget} color={colors.green} height={8} />
+          </View>
+        ) : null}
 
         <Card padding="none" style={{ marginTop: space.lg }}>
           <ListRow
@@ -248,6 +282,8 @@ function createStyles(colors: ThemeColors) {
     heroSub: { ...t.body, color: colors.textMedium },
     heroBig: { ...t.hero, color: colors.textDark },
     heroLine: { ...t.body, color: colors.textMedium, marginTop: 2 },
+    budget: { marginTop: space.md, gap: 8 },
+    budgetHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
     link: { fontFamily: t.h3.fontFamily, color: colors.greenText, textDecorationLine: 'underline' },
     links: { flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', marginTop: space.xs },
     body: { ...t.body, color: colors.textMedium },

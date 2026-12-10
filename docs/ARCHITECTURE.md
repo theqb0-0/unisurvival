@@ -34,13 +34,14 @@ src/
       food.tsx             Food: food runway, meals a day, running low, makeable and one-short meals, shopping and pantry
       me.tsx               Me: profile, your month (allowance, payday), dark mode, greeting language, Learn, Pro soon, sign out
     onboarding/
-      splash.tsx  problem.tsx  signup.tsx  signin.tsx  verify.tsx  setup.tsx
+      splash.tsx  problem.tsx  signup.tsx  signin.tsx  verify.tsx  setup.tsx  cupboard.tsx (cook or catered, staple chips into pantry)
   components/
     ui/                    Design kit: Hero, Runway, Amount, Card, ListRow, Chip, Pill, QuickAction, Sheet, Button, Header, IconTile, Bar, Logo
     primary-button.tsx  onboarding-header.tsx  Older shared pieces still used by onboarding
     otp-input.tsx          OTP: hidden TextInput + 6 boxes
     snackbar.tsx           Micro-toast; optional bottom offset to clear the tab bar
     receipt-scan-sheet.tsx Scan a receipt: pick photo, Gemini reads it via parse-receipt, check and save one expense
+    month-sheets.tsx       PaydaySheet (money landed or late, late plan, NSFAS help) and MatchBalanceSheet (match the bank balance)
     log-sheet.tsx          LogSheetProvider + useLogSheet(): openLog({ category? }) and openScan() from anywhere, version bumps after each save
   lib/
     supabase.ts            Supabase client (AsyncStorage session persistence)
@@ -52,7 +53,9 @@ src/
     debit-orders.ts        DebitOrder type, next due date, isMissingTable() for unrun migrations
     grocery.ts             Grocery v1 maths: portions, food runway, item days left, meal combos, suggested portions
     food-data.ts           loadFood(), addToShopping()
-    recap.ts               Payday recap (last cycle) and first-run welcome flags
+    recap.ts               Payday recap (last cycle), check-in days (counted, never a streak), first-run welcome flags
+    month.ts               moneyArrived, allowanceLate, clearLate, setFoodSetup, matchBalance, NSFAS_HELP
+    cycle.ts               payCycle with overrides: cycle_start (money landed) and late_until (allowance late)
     greeting.ts            Greeting language (en, xh, zu, st, af), stored on the phone
     learn.ts               Learn library guides (education only, no product advice)
     receipt.ts             pickReceipt (camera or gallery), readReceipt (parse-receipt), categoryForStore
@@ -100,7 +103,8 @@ Screens use `const { colors, cats } = useTheme()` and `useMemo(() => createStyle
 - pantry (grocery v1 adds): category, portions_total, portions_left, perishable, best_before, finished_at
 - pantry_usage: id, user_id, pantry_item_id, portions_used, created_at
 - meal_ideas: id, name, slot, needs jsonb, est_cost, steps (read-only to signed-in users)
-- profiles (adds): meals_per_day
+- profiles (adds): meals_per_day; cycle_start, late_until, food_budget, cooks (20261210_month_rescue)
+- transactions (adds): data_mb (bundle size, for rand per GB)
 - deals: id, partner, title, body, placement (food | shopping | money | data), url, starts_at, ends_at, active
 
 Extend `pantry` rather than creating a second pantry table.
@@ -154,8 +158,13 @@ New: Splash -> Problem -> Signup (name + email, OTP) -> Verify -> Setup only if 
 - Home shows the balance (left this month) with the daily amount under it; pace bar marks today and fills with what's spent; tap a recent spend to fix or delete it
 - Food is a summary: the days, then rows for Meal ideas (new grocery/meals page), Shopping list and Pantry (Running low lives there), then Go shopping
 - Sizes scaled down about 12% after the phone test (type, buttons, rows, tiles, tab bar)
+- Plain wording: "Money left until payday", "Available after upcoming payments", "Upcoming"; the pace bar says how much a day gets you to payday
+- Month rescue: money landed or late (cycle restarts or stretches, late plan, NSFAS help), match your bank, rest-of-month and this-week cards, check-in count in the recap
+- Food money and catered students (Me, Home, Food), cupboard step after setup, data bundle sizes with rand per GB
 
 ## Open
+- **Supabase:** run `20261210_month_rescue.sql` (payday, late, food money, catered, data size); the app says so if it is missing
+- **Reminders:** payday and evening nudges need `expo-notifications` (ask first)
 - **Supabase:** run `20261207_debit_orders.sql`, `20261207_grocery_v1.sql` and `20261207_deals.sql`; deploy `delete-account`
 - **Links:** publish the privacy policy and fill `src/lib/links.ts` (privacy URL, deletion page, support email)
 - **Style sweep:** Plans, calendar, Shop mode and pantry use the kit but were not resized for the new scale; check them on a phone

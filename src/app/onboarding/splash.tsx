@@ -35,6 +35,7 @@ export default function SplashScreen() {
           <Text style={styles.tagline} accessibilityRole="header">
             {'Make the\nmonth last.'}
           </Text>
+          <Text style={styles.sub}>See how many days your money and food last.</Text>
           <Text style={styles.edition}>Student edition</Text>
         </View>
 
@@ -61,6 +62,7 @@ function createStyles(colors: ThemeColors) {
       textAlign: 'center',
       marginTop: space.lg,
     },
+    sub: { fontFamily: fonts.body, fontSize: 16, lineHeight: 22, color: colors.deep, textAlign: 'center', maxWidth: 280, marginTop: 4 },
     edition: { fontFamily: fonts.medium, fontSize: 15, color: colors.deep, opacity: 0.7 },
     bottom: { gap: space.sm },
   });

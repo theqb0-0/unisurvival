@@ -50,6 +50,7 @@ export default function RootLayout() {
           <Stack.Screen name="onboarding/signup" />
           <Stack.Screen name="onboarding/verify" />
           <Stack.Screen name="onboarding/setup" />
+          <Stack.Screen name="onboarding/cupboard" />
           <Stack.Screen name="dev/kit" />
         </Stack>
       </LogSheetProvider>

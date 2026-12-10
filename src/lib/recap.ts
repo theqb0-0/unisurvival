@@ -16,6 +16,8 @@ export type Recap = {
   noSpendDays: number;
   days: number;
   top: [CategoryKey, number][];
+  /** Days the app was opened last cycle. Counted, never a streak to lose. */
+  checkins: number;
 };
 
 /** Show the recap for this many days after payday. */
@@ -23,6 +25,33 @@ export const RECAP_DAYS = 3;
 
 const seenKey = (cycle: Cycle) => `outlast_recap_seen_${isoDate(cycle.start)}`;
 const INTRO_KEY = 'outlast_intro_seen';
+const CHECKIN_KEY = 'outlast_checkins';
+
+/** Remembers that the app was opened today (on this phone only). Keeps about two months. */
+export async function markCheckin(now = new Date()) {
+  try {
+    const raw = await AsyncStorage.getItem(CHECKIN_KEY);
+    const days: string[] = raw ? JSON.parse(raw) : [];
+    const today = isoDate(now);
+    if (days.includes(today)) return;
+    await AsyncStorage.setItem(CHECKIN_KEY, JSON.stringify([...days, today].slice(-70)));
+  } catch {
+    // Not worth bothering anyone over.
+  }
+}
+
+/** How many days between from and to (inclusive) the app was opened. */
+export async function checkinsBetween(from: Date, to: Date): Promise<number> {
+  try {
+    const raw = await AsyncStorage.getItem(CHECKIN_KEY);
+    const days: string[] = raw ? JSON.parse(raw) : [];
+    const a = isoDate(from);
+    const b = isoDate(to);
+    return days.filter(d => d >= a && d <= b).length;
+  } catch {
+    return 0;
+  }
+}
 
 export async function shouldShowRecap(cycle: Cycle): Promise<boolean> {
   if (DEV_MOCK && !(await supabase.auth.getUser()).data.user) return true;
@@ -85,10 +114,13 @@ export async function loadRecap(payday: number | null, allowance: number): Promi
     const k = categoryFor(r.category).key;
     totals.set(k, (totals.get(k) ?? 0) + Number(r.amount));
   }
+  const to = new Date(current.start.getTime() - 86400000);
+  const checkins = DEV_MOCK && !user ? 22 : await checkinsBetween(prev.start, to);
   return {
     recap: {
+      checkins,
       from: prev.start,
-      to: new Date(current.start.getTime() - 86400000),
+      to,
       allowance,
       spent,
       kept: allowance - spent,

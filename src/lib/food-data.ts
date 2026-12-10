@@ -8,6 +8,10 @@ import { supabase } from './supabase';
 export type ShoppingItem = { id: string; name: string; estimated_price: number | null; purchased: boolean };
 
 export type FoodData = {
+  /** False for students in a catered residence: the food runway steps back. */
+  cooks: boolean;
+  /** Money set aside for food this month, if the person chose an amount. */
+  foodBudget: number | null;
   pantry: PantryItem[];
   mealsPerDay: number;
   ideas: MealIdea[];
@@ -50,7 +54,7 @@ export function normalisePantry(rows: Record<string, unknown>[]): PantryItem[] {
 
 export async function loadFood(): Promise<FoodData> {
   const empty: FoodData = {
-    pantry: [], mealsPerDay: 3, ideas: [], shopping: [], foodSpent: 0, needsMigration: false, errors: [], signedOut: false,
+    pantry: [], mealsPerDay: 3, cooks: true, foodBudget: null, ideas: [], shopping: [], foodSpent: 0, needsMigration: false, errors: [], signedOut: false,
   };
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) {
@@ -58,6 +62,8 @@ export async function loadFood(): Promise<FoodData> {
     return {
       ...empty,
       pantry: MOCK_PANTRY,
+      cooks: true,
+      foodBudget: 600,
       ideas: MOCK_MEALS,
       shopping: [
         { id: 's1', name: 'Bread', estimated_price: 20, purchased: false },
@@ -68,20 +74,39 @@ export async function loadFood(): Promise<FoodData> {
     };
   }
 
-  const prof = await supabase.from('profiles').select('payday, meals_per_day').eq('id', user.id).single();
+  // Newest columns first (month_rescue), then older fallbacks if a migration hasn't run yet.
+  let prof = await supabase
+    .from('profiles')
+    .select('payday, meals_per_day, cycle_start, late_until, cooks, food_budget')
+    .eq('id', user.id)
+    .single();
+  if (isMissingTable(prof.error)) prof = await supabase.from('profiles').select('payday, meals_per_day').eq('id', user.id).single();
   let needsMigration = isMissingTable(prof.error);
   let payday: number | null = null;
   let mealsPerDay = 3;
+  let overrides: { cycleStart?: string | null; lateUntil?: string | null } = {};
+  let cooks = true;
+  let foodBudget: number | null = null;
   if (prof.error && !needsMigration) return { ...empty, errors: [`Couldn't load your profile. ${prof.error.message}`] };
   if (prof.error && needsMigration) {
     const p2 = await supabase.from('profiles').select('payday').eq('id', user.id).single();
     payday = (p2.data as { payday: number } | null)?.payday ?? null;
   } else {
-    const p = prof.data as { payday: number | null; meals_per_day: number | null };
+    const p = prof.data as {
+      payday: number | null;
+      meals_per_day: number | null;
+      cycle_start?: string | null;
+      late_until?: string | null;
+      cooks?: boolean | null;
+      food_budget?: number | null;
+    };
     payday = p.payday;
     mealsPerDay = p.meals_per_day || 3;
+    overrides = { cycleStart: p.cycle_start, lateUntil: p.late_until };
+    cooks = p.cooks !== false;
+    foodBudget = p.food_budget != null ? Number(p.food_budget) : null;
   }
-  const cycle = payCycle(payday);
+  const cycle = payCycle(payday, new Date(), overrides);
 
   const [pantry, ideas, shopping, food] = await Promise.all([
     supabase.from('pantry').select('*').eq('user_id', user.id),
@@ -112,6 +137,8 @@ export async function loadFood(): Promise<FoodData> {
   return {
     pantry: normalisePantry((pantry.data as Record<string, unknown>[]) || []),
     mealsPerDay,
+    cooks,
+    foodBudget,
     ideas: (ideas.data as MealIdea[]) || [],
     shopping: ((shopping.data as ShoppingItem[]) || []).map(s => ({
       ...s,
