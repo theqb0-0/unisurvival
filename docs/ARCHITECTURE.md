@@ -15,6 +15,8 @@ Outlast, student edition first. South African money and life app for anyone livi
 
 ## Folder map
 ```
+modules/
+  bank-alerts/           Local Expo module (Android): NotificationListenerService, on-phone alert store
 src/
   app/
     _layout.tsx            Root layout: fonts, ThemeProvider, stack routes for tabs + tasks + calendar + grocery
@@ -154,6 +156,7 @@ New: Splash -> Problem -> Signup (name + email, OTP) -> Verify -> Setup only if 
 - Home shows the balance (left this month) with the daily amount under it; pace bar marks today and fills with what's spent; tap a recent spend to fix or delete it
 - Food is a summary: the days, then rows for Meal ideas (new grocery/meals page), Shopping list and Pantry (Running low lives there), then Go shopping
 - Sizes scaled down about 12% after the phone test (type, buttons, rows, tiles, tab bar)
+- Bank alerts (branch feature/bank-alerts): local Android module reads bank and SMS notifications on the phone, reader for amount, shop and direction, From your bank review sheet, Me switch with disclosure; needs an EAS build to run
 
 ## Open
 - **Supabase:** run `20261207_debit_orders.sql`, `20261207_grocery_v1.sql` and `20261207_deals.sql`; deploy `delete-account`
@@ -179,7 +182,7 @@ Built since this list was first written: grocery calculator (Shop mode), debit o
 
 **Money (first revenue)**
 5. Free and Pro tiers with payments (PayFast or Paystack); Pro holds AI insights, card linking and exports
-6. Card and bank linking: first read bank SMS or notifications on Android (no partner needed), later open banking (Stitch)
+6. Card and bank linking: bank alert reading built (needs EAS build and real alert samples to tune), later open banking (Stitch)
 7. Airtime, data and electricity in the app through a reseller (Flash or Kazang); the Data tile becomes Buy data
 8. AI spending insights (code computes numbers, model writes copy), Pro only
 9. Partner deals with real merchants (slots already built), plus sponsor slots for brands that want students

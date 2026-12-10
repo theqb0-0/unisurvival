@@ -1,5 +1,6 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import {
+  BellRing,
   CalendarDays,
   ChartNoAxesColumn,
   Gift,
@@ -17,8 +18,10 @@ import {
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, RefreshControl, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { BankAlertsSheet } from '../../components/bank-alerts-sheet';
 import { EditTxnSheet } from '../../components/edit-txn-sheet';
 import { useLogSheet } from '../../components/log-sheet';
+import { BankAlert, isEnabled as bankAlertsOn, pendingAlerts } from '../../lib/bank-alerts';
 import { loadFood } from '../../lib/food-data';
 import { foodRunway, itemDaysLeft } from '../../lib/grocery';
 import { Snackbar } from '../../components/snackbar';
@@ -73,6 +76,8 @@ export default function HomeScreen() {
   const [intro, setIntro] = useState(false);
   const [recap, setRecap] = useState<Recap | null>(null);
   const [editing, setEditing] = useState<Txn | null>(null);
+  const [bank, setBank] = useState<BankAlert[]>([]);
+  const [bankOpen, setBankOpen] = useState(false);
   const [food, setFood] = useState<{ days: number | null; low: number } | null>(null);
   const [recapOpen, setRecapOpen] = useState(false);
 
@@ -85,6 +90,8 @@ export default function HomeScreen() {
     }
     if (d.errors.length) setToast(d.errors[0]);
     setData(d);
+    // Bank alerts waiting on this phone (only when the person turned the reader on).
+    setBank(bankAlertsOn() ? pendingAlerts() : []);
     // Food's main number, so Home shows both runways.
     const f = await loadFood();
     if (f.errors.length && !d.errors.length) setToast(f.errors[0]);
@@ -207,6 +214,18 @@ export default function HomeScreen() {
             ) : null}
           </View>
         )}
+
+        {bank.length > 0 ? (
+          <Card padding="none" style={{ marginTop: space.lg }}>
+            <ListRow
+              title={`${bank.length} from your bank`}
+              subtitle="Check them before they count"
+              Icon={BellRing}
+              chevron
+              onPress={() => setBankOpen(true)}
+            />
+          </Card>
+        ) : null}
 
         {recap ? (
           <Card
@@ -344,6 +363,16 @@ export default function HomeScreen() {
           </>
         ) : null}
       </ScrollView>
+
+      <BankAlertsSheet
+        visible={bankOpen}
+        alerts={bank}
+        onClose={() => {
+          setBankOpen(false);
+          load();
+        }}
+        onChanged={msg => setToast(msg)}
+      />
 
       <EditTxnSheet
         txn={editing}

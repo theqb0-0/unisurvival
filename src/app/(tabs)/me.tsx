@@ -1,11 +1,12 @@
 import Constants from 'expo-constants';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { BookOpen, CalendarDays, Languages, LogOut, Moon, ShieldCheck, Sparkles, Trash2, Wallet } from 'lucide-react-native';
+import { BellRing, BookOpen, CalendarDays, Languages, LogOut, Moon, ShieldCheck, Sparkles, Trash2, Wallet } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Linking, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Linking, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Snackbar } from '../../components/snackbar';
 import { Button, Card, Chip, Field, Header, LogoMark, ListRow, Pill, SectionHeader, Sheet } from '../../components/ui';
+import { bankAlertsAvailable, isEnabled as bankAlertsOn, openSettings as openBankSettings } from '../../lib/bank-alerts';
 import { DEV_MOCK } from '../../lib/dev';
 import { formatRand, ordinal, parseRand } from '../../lib/format';
 import { getGreetingLang, GREETING_LANGS, GreetingLang, setGreetingLang } from '../../lib/greeting';
@@ -31,6 +32,8 @@ export default function MeScreen() {
   const [signingOut, setSigningOut] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [bankOn, setBankOn] = useState(false);
+  const [bankInfo, setBankInfo] = useState(false);
 
   const load = useCallback(async () => {
     setLang(await getGreetingLang());
@@ -53,8 +56,17 @@ export default function MeScreen() {
   useFocusEffect(
     useCallback(() => {
       load().finally(() => setLoading(false));
+      setBankOn(bankAlertsOn());
     }, [load]),
   );
+
+  // Coming back from Android's Notification access screen: check whether it was switched on.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', s => {
+      if (s === 'active') setBankOn(bankAlertsOn());
+    });
+    return () => sub.remove();
+  }, []);
 
   const pickLang = async (l: GreetingLang) => {
     setLang(l);
@@ -149,6 +161,14 @@ export default function MeScreen() {
                 accessibilityLabel="Dark mode"
               />
             }
+          />
+          <ListRow
+            title="Bank alerts"
+            subtitle="Log spends from your bank's notifications"
+            Icon={BellRing}
+            tone="neutral"
+            onPress={() => setBankInfo(true)}
+            trailing={<Pill label={bankOn ? 'On' : 'Off'} tone={bankOn ? 'good' : 'neutral'} />}
           />
           <View style={styles.langBlock}>
             <View style={styles.langHead}>
@@ -269,6 +289,40 @@ export default function MeScreen() {
           router.replace('/onboarding/splash');
         }}
       />
+      <Sheet
+        visible={bankInfo}
+        onClose={() => setBankInfo(false)}
+        title={bankOn ? 'Bank alerts are on' : 'Read my bank alerts'}
+        footer={
+          <View style={{ gap: space.xs, alignItems: 'center' }}>
+            <Button
+              label={bankOn ? 'Turn off in Android settings' : 'Turn on in Android settings'}
+              block
+              disabled={!bankAlertsAvailable}
+              onPress={() => {
+                openBankSettings();
+                setBankInfo(false);
+                setBankOn(bankAlertsOn());
+              }}
+            />
+            <Button label="Not now" variant="ghost" size="md" style={{ alignSelf: 'center' }} onPress={() => setBankInfo(false)} />
+          </View>
+        }
+      >
+        <Text style={styles.sheetBody}>
+          Outlast reads the notifications your bank app and SMS app show on this phone, to find purchases, debit orders and money in.
+        </Text>
+        <Text style={styles.sheetBody}>
+          It only keeps alerts that have an amount and a transaction in them. Everything else is ignored and never stored.
+        </Text>
+        <Text style={styles.sheetBody}>
+          Alerts stay on this phone until you tap Log. Nothing is sent to Outlast or anyone else before that, and nothing counts until you check it.
+        </Text>
+        <Text style={styles.sheetBody}>You can switch it off any time in Android settings.</Text>
+        {!bankAlertsAvailable ? (
+          <Text style={[styles.sheetBody, { color: colors.textDark }]}>This needs the installed Outlast app. It doesn't work in Expo Go.</Text>
+        ) : null}
+      </Sheet>
       <Snackbar message={toast} onDismiss={() => setToast(null)} bottom={110} />
     </SafeAreaView>
   );
@@ -378,6 +432,7 @@ function EditMonthSheet({
 
 function createStyles(colors: ThemeColors) {
   return StyleSheet.create({
+    sheetBody: { ...t.body, color: colors.textMedium, marginBottom: space.sm },
     safe: { flex: 1, backgroundColor: colors.canvas },
     center: { alignItems: 'center', justifyContent: 'center' },
     content: { paddingHorizontal: space.md + 4, paddingBottom: NAV_CLEARANCE },

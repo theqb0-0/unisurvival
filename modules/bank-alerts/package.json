@@ -1,0 +1,6 @@
+{
+  "name": "bank-alerts",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Outlast: reads bank alert notifications on the phone, keeps nothing else, sends nothing anywhere."
+}

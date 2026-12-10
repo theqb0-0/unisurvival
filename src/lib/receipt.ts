@@ -12,7 +12,7 @@ export type ParsedReceipt = {
 };
 
 const STORE_CATEGORY: [string[], string][] = [
-  [['checkers', 'shoprite', 'pick n pay', 'pnp', 'woolworths', 'spar', 'boxer', 'usave', 'food lover', 'makro', 'kfc', 'mcdonald', 'nando', 'steers', 'chicken licken', 'debonairs', 'roman', 'wimpy'], 'Food'],
+  [['uber eats', 'mr d', 'mr delivery', 'checkers', 'shoprite', 'pick n pay', 'pnp', 'woolworths', 'spar', 'boxer', 'usave', 'food lover', 'makro', 'kfc', 'mcdonald', 'nando', 'steers', 'chicken licken', 'debonairs', 'roman', 'wimpy'], 'Food'],
   [['engen', 'shell', 'bp', 'sasol', 'caltex', 'total', 'astron', 'uber', 'bolt', 'gautrain', 'putco', 'metrorail', 'rea vaya', 'myciti'], 'Transport'],
   [['vodacom', 'mtn', 'cell c', 'telkom', 'rain'], 'Data'],
   [['clicks', 'dis-chem', 'dischem', 'mr price', 'pep', 'ackermans', 'jet', 'edgars', 'h&m', 'cotton on'], 'Personal'],
