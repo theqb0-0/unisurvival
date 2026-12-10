@@ -163,6 +163,7 @@ New: Splash -> Problem -> Signup (name + email, OTP) -> Verify -> Setup only if 
 - Food money and catered students (Me, Home, Food), cupboard step after setup, data bundle sizes with rand per GB
 
 ## Open
+- **Auth email:** set up custom SMTP in Supabase (Brevo for now); the built-in sender only emails the project's team, so other sign-ups fail
 - **Supabase:** run `20261210_month_rescue.sql` (payday, late, food money, catered, data size); the app says so if it is missing
 - **Reminders:** payday and evening nudges need `expo-notifications` (ask first)
 - **Supabase:** run `20261207_debit_orders.sql`, `20261207_grocery_v1.sql` and `20261207_deals.sql`; deploy `delete-account`

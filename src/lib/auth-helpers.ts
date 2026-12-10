@@ -17,7 +17,11 @@ export function mapAuthError(message: string) {
   if (lower.includes('invalid email')) {
     return "That email doesn't look right. Check for typos.";
   }
-  return 'Something went wrong. Try again in a moment.';
+  if (lower.includes('not authorized') || lower.includes('error sending')) {
+    return "We couldn't send your code. Sign-up emails are being set up, so try again later.";
+  }
+  // Show the real reason so a tester can send it on, instead of a vague message.
+  return `Couldn't send your code. ${message}`;
 }
 
 export function isNoAccountError(message: string) {
