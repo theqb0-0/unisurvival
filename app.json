@@ -19,7 +19,7 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "permissions": [
+      "blockedPermissions": [
         "android.permission.RECORD_AUDIO"
       ]
     },
@@ -43,7 +43,8 @@
         "expo-image-picker",
         {
           "photosPermission": "Outlast reads a photo of your till slip to fill in the amount.",
-          "cameraPermission": "Take a photo of your till slip so Outlast can fill in the amount."
+          "cameraPermission": "Take a photo of your till slip so Outlast can fill in the amount.",
+          "microphonePermission": false
         }
       ]
     ],
