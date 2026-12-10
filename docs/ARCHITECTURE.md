@@ -153,6 +153,7 @@ New: Splash -> Problem -> Signup (name + email, OTP) -> Verify -> Setup only if 
 - Gradient icons with no tiles, centred main buttons, Money in (extra money adds to the allowance until payday), food runway on Home
 - Home shows the balance (left this month) with the daily amount under it; pace bar marks today and fills with what's spent; tap a recent spend to fix or delete it
 - Food is a summary: the days, then rows for Meal ideas (new grocery/meals page), Shopping list and Pantry (Running low lives there), then Go shopping
+- Sizes scaled down about 12% after the phone test (type, buttons, rows, tiles, tab bar)
 
 ## Open
 - **Supabase:** run `20261207_debit_orders.sql`, `20261207_grocery_v1.sql` and `20261207_deals.sql`; deploy `delete-account`

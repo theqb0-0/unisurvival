@@ -369,7 +369,7 @@ function createStyles(colors: ThemeColors) {
     content: { paddingHorizontal: space.md, paddingBottom: space.xxl },
     body: { ...t.body, color: colors.textMedium },
     bodyStrong: { ...t.bodyStrong, color: colors.textDark },
-    row: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.md, paddingVertical: space.sm, minHeight: 64 },
+    row: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.md, paddingVertical: space.sm, minHeight: 58 },
     divider: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.hairline },
     titleRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
     name: { ...t.bodyStrong, color: colors.textDark, flexShrink: 1 },

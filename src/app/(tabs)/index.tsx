@@ -215,7 +215,7 @@ export default function HomeScreen() {
             accessibilityLabel="Open your payday recap"
           >
             <View style={styles.recapRow}>
-              <IconTile Icon={PartyPopper} tone="lime" size={48} />
+              <IconTile Icon={PartyPopper} tone="lime" size={40} />
               <View style={{ flex: 1 }}>
                 <Text style={styles.recapTitle}>Payday recap</Text>
                 <Text style={styles.body}>
@@ -281,7 +281,7 @@ export default function HomeScreen() {
         {goal ? (
           <Card style={{ marginTop: space.sm }} onPress={() => router.push('/tasks')} accessibilityLabel={`Saving goal: ${goal.title}`}>
             <View style={styles.recapRow}>
-              <IconTile Icon={Gift} tone="personal" size={48} />
+              <IconTile Icon={Gift} tone="personal" size={40} />
               <View style={{ flex: 1 }}>
                 <Text style={styles.recapTitle} numberOfLines={1}>
                   {goal.title}

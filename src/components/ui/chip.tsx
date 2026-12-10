@@ -35,7 +35,7 @@ export function Chip({ label, onPress, selected, Icon, category, role = 'toggle'
       style={({ pressed }) => [styles.hit, pressed && styles.pressed]}
     >
       <View style={[styles.chip, { backgroundColor: bg, borderColor: border }]}>
-        {Icon ? <Icon size={18} color={c && !selected ? c.solid : ink} strokeWidth={2.2} /> : null}
+        {Icon ? <Icon size={16} color={c && !selected ? c.solid : ink} strokeWidth={2.2} /> : null}
         <Text style={[styles.label, { color: ink }]} numberOfLines={1}>
           {label}
         </Text>
@@ -67,7 +67,7 @@ export function Pill({ label, tone = 'neutral', onHero }: PillProps) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
       <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: dot }} />
-      <Text style={{ fontFamily: fonts.medium, fontSize: 14, lineHeight: 20, color: ink }}>{label}</Text>
+      <Text style={{ fontFamily: fonts.medium, fontSize: 13, lineHeight: 18, color: ink }}>{label}</Text>
     </View>
   );
 }
@@ -80,12 +80,12 @@ function createStyles(colors: ThemeColors) {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 6,
-      minHeight: 42,
+      minHeight: 38,
       paddingHorizontal: 16,
       borderRadius: radius.pill,
       borderWidth: 1,
       borderColor: colors.border,
     },
-    label: { fontFamily: fonts.medium, fontSize: 15, lineHeight: 20 },
+    label: { fontFamily: fonts.medium, fontSize: 14, lineHeight: 19 },
   });
 }

@@ -65,9 +65,9 @@ function createStyles(colors: ThemeColors) {
     },
     boxFocused: { borderColor: colors.green },
     boxError: { borderColor: colors.danger },
-    prefix: { ...amountFont, fontSize: 17, color: colors.textMedium, marginRight: 4 },
-    input: { flex: 1, minWidth: 0, fontFamily: fonts.body, fontSize: 16, color: colors.textDark, paddingVertical: 10 },
-    inputMoney: { ...amountFont, fontSize: 17 },
+    prefix: { ...amountFont, fontSize: 16, color: colors.textMedium, marginRight: 4 },
+    input: { flex: 1, minWidth: 0, fontFamily: fonts.body, fontSize: 15, color: colors.textDark, paddingVertical: 9 },
+    inputMoney: { ...amountFont, fontSize: 16 },
     hint: { ...t.caption, color: colors.textMedium, marginTop: 4 },
     error: { ...t.caption, color: colors.danger, marginTop: 4 },
   });

@@ -63,7 +63,7 @@ function createStyles(colors: ThemeColors) {
     dot: { flex: 1, height: 3, backgroundColor: colors.onDeepIdle, borderRadius: 2 },
     dotActive: { backgroundColor: colors.lime },
     content: { flex: 1, justifyContent: 'center', gap: space.lg },
-    head: { ...t.title, fontSize: 34, lineHeight: 40, color: colors.heroText },
+    head: { ...t.title, fontSize: 30, lineHeight: 36, color: colors.heroText },
     steps: { gap: space.sm },
     step: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
     stepText: { ...t.h3, color: colors.heroText },

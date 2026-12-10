@@ -46,7 +46,7 @@ export function ListRow({
 
   const body = (
     <View style={[styles.row, divider && styles.divider]}>
-      {Icon ? <IconTile Icon={Icon} tone={tone} size={48} round /> : null}
+      {Icon ? <IconTile Icon={Icon} tone={tone} size={40} round /> : null}
       <View style={styles.text}>
         <Text style={styles.title} numberOfLines={1}>
           {title}
@@ -61,7 +61,7 @@ export function ListRow({
         (amount !== undefined ? (
           <Amount value={amount} size="md" tone={incoming ? 'positive' : 'default'} plus={incoming} />
         ) : null)}
-      {chevron ? <ChevronRight size={20} color={colors.muted} /> : null}
+      {chevron ? <ChevronRight size={18} color={colors.muted} /> : null}
     </View>
   );
 
@@ -86,7 +86,7 @@ function createStyles(colors: ThemeColors) {
       gap: 14,
       paddingHorizontal: space.md,
       paddingVertical: 14,
-      minHeight: 76,
+      minHeight: 64,
     },
     divider: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.hairline },
     text: { flex: 1, minWidth: 0 },

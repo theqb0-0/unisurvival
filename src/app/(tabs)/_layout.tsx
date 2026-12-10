@@ -23,7 +23,7 @@ export default function TabLayout() {
 
   const icon = (Icon: LucideIcon) =>
     function TabIcon({ focused }: { focused: boolean }) {
-      return <Icon size={27} strokeWidth={focused ? 2.4 : 1.9} color={focused ? colors.navActive : colors.navInactive} />;
+      return <Icon size={24} strokeWidth={focused ? 2.4 : 1.9} color={focused ? colors.navActive : colors.navInactive} />;
     };
 
   const label = (text: string) =>
@@ -64,9 +64,9 @@ export default function TabLayout() {
           backgroundColor: 'transparent',
           borderTopWidth: 0,
           elevation: 0,
-          height: 104 + insets.bottom,
+          height: 92 + insets.bottom,
           paddingBottom: insets.bottom + 12,
-          paddingTop: 34,
+          paddingTop: 28,
         },
       }}
     >
@@ -84,7 +84,7 @@ export default function TabLayout() {
                 accessibilityLabel="Log spending"
                 style={({ pressed }) => [styles.centre, pressed && styles.centrePressed]}
               >
-                <Plus size={30} strokeWidth={2.6} color={colors.onLime} />
+                <Plus size={26} strokeWidth={2.6} color={colors.onLime} />
               </Pressable>
             </View>
           ),
@@ -98,13 +98,13 @@ export default function TabLayout() {
 
 function createStyles(colors: ThemeColors) {
   return StyleSheet.create({
-    label: { fontSize: 12, marginTop: 4, fontFamily: fonts.medium, color: colors.navInactive },
+    label: { fontSize: 11, marginTop: 3, fontFamily: fonts.medium, color: colors.navInactive },
     labelActive: { fontFamily: fonts.bold, color: colors.navActive },
     centreSlot: { flex: 1, alignItems: 'center', justifyContent: 'flex-start' },
     centre: {
-      width: 64,
-      height: 64,
-      borderRadius: 22,
+      width: 56,
+      height: 56,
+      borderRadius: 19,
       marginTop: -6,
       backgroundColor: colors.lime,
       alignItems: 'center',

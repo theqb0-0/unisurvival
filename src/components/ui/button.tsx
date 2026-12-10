@@ -32,8 +32,8 @@ type Props = {
   style?: StyleProp<ViewStyle>;
 };
 
-const HEIGHT: Record<Size, number> = { lg: 58, md: 50, sm: 42 };
-const TEXT: Record<Size, number> = { lg: 17, md: 16, sm: 15 };
+const HEIGHT: Record<Size, number> = { lg: 50, md: 44, sm: 38 };
+const TEXT: Record<Size, number> = { lg: 15, md: 14, sm: 14 };
 
 /** Pill buttons. Pressing sinks the button a touch. */
 export function Button({
@@ -61,7 +61,7 @@ export function Button({
     ink: colors.heroText,
     inkOutline: colors.deep,
   }[variant];
-  const iconSize = TEXT[size] + 4;
+  const iconSize = TEXT[size] + 3;
 
   return (
     <Pressable
@@ -74,7 +74,7 @@ export function Button({
       accessibilityState={{ disabled: !!inactive, busy: !!loading }}
       style={({ pressed }) => [
         styles.base,
-        { minHeight: HEIGHT[size], paddingHorizontal: size === 'sm' ? 18 : 24 },
+        { minHeight: HEIGHT[size], paddingHorizontal: size === 'sm' ? 16 : 22 },
         styles[variant],
         link && styles.link,
         block && styles.block,
@@ -108,7 +108,7 @@ function createStyles(colors: ThemeColors) {
       gap: 10,
       alignSelf: 'flex-start',
     },
-    block: { alignSelf: 'center', minWidth: 240, paddingHorizontal: 40 },
+    block: { alignSelf: 'center', minWidth: 220, paddingHorizontal: 36 },
     link: { justifyContent: 'space-between' },
     primary: { backgroundColor: colors.primary },
     secondary: { backgroundColor: 'transparent', borderWidth: 1.5, borderColor: colors.textDark },

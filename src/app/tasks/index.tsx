@@ -266,7 +266,7 @@ function createStyles(colors: ThemeColors) {
     center: { alignItems: 'center', justifyContent: 'center' },
     content: { paddingHorizontal: space.md, paddingBottom: space.xxl },
     body: { ...t.body, color: colors.textMedium },
-    row: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.md, minHeight: 64, paddingVertical: space.xs },
+    row: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.md, minHeight: 58, paddingVertical: space.xs },
     divider: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.hairline },
     check: {
       width: 28,

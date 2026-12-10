@@ -79,9 +79,9 @@ function createStyles(colors: ThemeColors) {
   return StyleSheet.create({
     row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
     status: { ...t.label, fontFamily: t.h3.fontFamily },
-    track: { height: 12, borderRadius: 6, backgroundColor: colors.hairline, marginTop: 14, marginBottom: 12 },
-    fill: { height: 12, borderRadius: 6, backgroundColor: colors.green },
-    marker: { position: 'absolute', top: -6, width: 4, height: 24, marginLeft: -2, borderRadius: 2, backgroundColor: colors.textDark },
+    track: { height: 10, borderRadius: 5, backgroundColor: colors.hairline, marginTop: 14, marginBottom: 12 },
+    fill: { height: 10, borderRadius: 5, backgroundColor: colors.green },
+    marker: { position: 'absolute', top: -5, width: 3, height: 20, marginLeft: -2, borderRadius: 2, backgroundColor: colors.textDark },
     key: { flexDirection: 'row', alignItems: 'center', gap: 6 },
     swatch: { width: 14, height: 8, borderRadius: 4, backgroundColor: colors.green },
     tick: { width: 3, height: 14, borderRadius: 2, backgroundColor: colors.textDark },

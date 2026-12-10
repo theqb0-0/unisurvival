@@ -26,7 +26,7 @@ export function QuickAction({ label, Icon, tone = 'neutral', onPress, accessibil
       accessibilityHint={accessibilityHint}
       style={({ pressed }) => [styles.wrap, pressed && styles.pressed]}
     >
-      <IconTile Icon={Icon} tone={tone} fill={tone === 'lime' ? 'solid' : 'outline'} size={64} />
+      <IconTile Icon={Icon} tone={tone} fill={tone === 'lime' ? 'solid' : 'outline'} size={54} />
       <Text style={styles.label} numberOfLines={1}>
         {label}
       </Text>
@@ -68,11 +68,11 @@ function createStyles(colors: ThemeColors) {
     wrap: { flex: 1, alignItems: 'center', gap: 8, paddingVertical: 2 },
     pressed: { opacity: 0.9, transform: [{ translateY: 2 }] },
     label: { ...t.label, color: colors.textDark },
-    small: { fontFamily: fonts.medium, fontSize: 14, lineHeight: 20, color: colors.textDark },
+    small: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 18, color: colors.textDark },
     circle: {
-      width: 56,
-      height: 56,
-      borderRadius: 28,
+      width: 50,
+      height: 50,
+      borderRadius: 25,
       borderWidth: 1.5,
       borderColor: colors.border,
       backgroundColor: colors.card,

@@ -229,7 +229,7 @@ function createStyles(colors: ThemeColors) {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 8,
-      minHeight: 58,
+      minHeight: 52,
       paddingHorizontal: 18,
       borderRadius: 16,
       borderWidth: 1.5,

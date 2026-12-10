@@ -52,7 +52,7 @@ export function IconTile({ Icon, tone = 'neutral', fill = 'soft', size = 44, rou
       accessibilityElementsHidden
       style={[box, { borderRadius: round ? size / 2 : size * 0.34, backgroundColor: bg }]}
     >
-      <Icon size={size >= 64 ? 28 : Math.round(size * 0.46)} color={ink} strokeWidth={2.2} />
+      <Icon size={size >= 54 ? 24 : Math.round(size * 0.46)} color={ink} strokeWidth={2.2} />
     </View>
   );
 }

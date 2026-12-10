@@ -68,7 +68,7 @@ export function IconButton({ Icon, label, onPress, variant = 'filled', badge, st
         style,
       ]}
     >
-      <Icon size={24} color={colors.textDark} strokeWidth={2} />
+      <Icon size={22} color={colors.textDark} strokeWidth={2} />
       {badge ? <View style={styles.badge} /> : null}
     </Pressable>
   );
@@ -134,6 +134,6 @@ function createStyles(colors: ThemeColors) {
     },
     sectionTitle: { ...t.h2, color: colors.textDark },
     sectionAction: { minHeight: HIT, justifyContent: 'center' },
-    sectionActionText: { fontFamily: fonts.medium, fontSize: 15, color: colors.greenText },
+    sectionActionText: { fontFamily: fonts.medium, fontSize: 14, color: colors.greenText },
   });
 }

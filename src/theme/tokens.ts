@@ -19,28 +19,28 @@ const tabular: TextStyle['fontVariant'] = ['tabular-nums'];
 /** Text styles without colour. Add the colour in the screen's createStyles. */
 export const type = {
   /** The one big number on a screen: safe to spend today */
-  hero: { fontFamily: fonts.display, fontSize: 68, lineHeight: 76, letterSpacing: -2.5, fontVariant: tabular },
+  hero: { fontFamily: fonts.display, fontSize: 56, lineHeight: 62, letterSpacing: -2, fontVariant: tabular },
   /** Screen titles */
-  title: { fontFamily: fonts.display, fontSize: 30, lineHeight: 36, letterSpacing: -0.6 },
+  title: { fontFamily: fonts.display, fontSize: 26, lineHeight: 32, letterSpacing: -0.5 },
   /** Greeting and big section openers */
-  h1: { fontFamily: fonts.display, fontSize: 24, lineHeight: 30, letterSpacing: -0.4 },
+  h1: { fontFamily: fonts.display, fontSize: 21, lineHeight: 27, letterSpacing: -0.3 },
   /** Card and sheet titles, section headers */
-  h2: { fontFamily: fonts.display, fontSize: 21, lineHeight: 28, letterSpacing: -0.3 },
-  h3: { fontFamily: fonts.heading, fontSize: 18, lineHeight: 24, letterSpacing: -0.2 },
-  body: { fontFamily: fonts.body, fontSize: 16, lineHeight: 24 },
-  bodyStrong: { fontFamily: fonts.medium, fontSize: 17, lineHeight: 24 },
-  label: { fontFamily: fonts.medium, fontSize: 15, lineHeight: 20 },
-  caption: { fontFamily: fonts.body, fontSize: 14, lineHeight: 20 },
-  overline: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 18, letterSpacing: 0.6, textTransform: 'uppercase' },
+  h2: { fontFamily: fonts.display, fontSize: 18, lineHeight: 24, letterSpacing: -0.2 },
+  h3: { fontFamily: fonts.heading, fontSize: 16, lineHeight: 22, letterSpacing: -0.1 },
+  body: { fontFamily: fonts.body, fontSize: 15, lineHeight: 22 },
+  bodyStrong: { fontFamily: fonts.medium, fontSize: 15, lineHeight: 22 },
+  label: { fontFamily: fonts.medium, fontSize: 14, lineHeight: 19 },
+  caption: { fontFamily: fonts.body, fontSize: 13, lineHeight: 18 },
+  overline: { fontFamily: fonts.medium, fontSize: 12, lineHeight: 16, letterSpacing: 0.6, textTransform: 'uppercase' },
 } satisfies Record<string, TextStyle>;
 
 /** Amount sizes, all Sora with tabular figures so numbers don't jump. */
 export const amountSize = {
-  hero: { fontSize: 68, lineHeight: 76, letterSpacing: -2.5 },
-  xl: { fontSize: 44, lineHeight: 52, letterSpacing: -1.2 },
-  lg: { fontSize: 28, lineHeight: 34, letterSpacing: -0.6 },
-  md: { fontSize: 18, lineHeight: 24, letterSpacing: -0.2 },
-  sm: { fontSize: 16, lineHeight: 22, letterSpacing: 0 },
+  hero: { fontSize: 56, lineHeight: 62, letterSpacing: -2 },
+  xl: { fontSize: 36, lineHeight: 42, letterSpacing: -1 },
+  lg: { fontSize: 24, lineHeight: 30, letterSpacing: -0.5 },
+  md: { fontSize: 16, lineHeight: 22, letterSpacing: -0.1 },
+  sm: { fontSize: 15, lineHeight: 20, letterSpacing: 0 },
 } as const;
 
 export const amountFont: TextStyle = { fontFamily: fonts.display, fontVariant: tabular };
@@ -54,4 +54,4 @@ export const radius = { sm: 10, md: 14, lg: 20, xl: 24, pill: 999 } as const;
 export const HIT = 48;
 
 /** Space the fade navigation covers at the bottom of every tab screen. */
-export const NAV_CLEARANCE = 132;
+export const NAV_CLEARANCE = 116;

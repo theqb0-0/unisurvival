@@ -305,7 +305,7 @@ function LogSheetBody({ visible, initialCategory, onClose, onScan, onIncome, onS
               accessibilityLabel={c.label}
               style={({ pressed }) => [styles.tile, pressed && styles.pressed]}
             >
-              <IconTile Icon={c.Icon} tone="lime" fill={active ? 'solid' : 'soft'} size={52} />
+              <IconTile Icon={c.Icon} tone="lime" fill={active ? 'solid' : 'soft'} size={46} />
               <Text style={[styles.tileLabel, active && styles.tileLabelActive]} numberOfLines={1}>
                 {c.label}
               </Text>
@@ -392,8 +392,8 @@ function createStyles(colors: ThemeColors) {
       paddingHorizontal: space.md,
       minHeight: 72,
     },
-    amountPrefix: { ...amountFont, fontSize: 34, color: colors.textMedium, marginRight: 4 },
-    amountInput: { ...amountFont, flex: 1, minWidth: 0, fontSize: 34, color: colors.textDark, paddingVertical: space.xs },
+    amountPrefix: { ...amountFont, fontSize: 28, color: colors.textMedium, marginRight: 4 },
+    amountInput: { ...amountFont, flex: 1, minWidth: 0, fontSize: 28, color: colors.textDark, paddingVertical: space.xs },
     noteRow: {
       flexDirection: 'row',
       alignItems: 'center',
