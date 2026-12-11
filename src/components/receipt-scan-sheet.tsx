@@ -5,6 +5,7 @@ import { CATEGORIES } from '../lib/categories';
 import { parseLocal } from '../lib/cycle';
 import { DEV_MOCK } from '../lib/dev';
 import { formatRand, formatShortDate, parseRand } from '../lib/format';
+import { getDataSaver } from '../lib/prefs';
 import { categoryForStore, ParsedReceipt, pickReceipt, readReceipt } from '../lib/receipt';
 import { supabase } from '../lib/supabase';
 import { ThemeColors } from '../theme/colors';
@@ -12,7 +13,7 @@ import { useTheme } from '../theme/ThemeContext';
 import { space, type as t } from '../theme/tokens';
 import { Button, Chip, Field, Sheet } from './ui';
 
-type Step = 'pick' | 'reading' | 'review' | 'error';
+type Step = 'pick' | 'confirm' | 'reading' | 'review' | 'error';
 
 type Props = {
   visible: boolean;
@@ -34,6 +35,7 @@ export function ReceiptScanSheet({ visible, onClose, onSaved, onManual }: Props)
   const [category, setCategory] = useState('Food');
   const [showItems, setShowItems] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [photo, setPhoto] = useState<{ base64: string; mimeType: string } | null>(null);
 
   useEffect(() => {
     if (!visible) return;
@@ -45,13 +47,23 @@ export function ReceiptScanSheet({ visible, onClose, onSaved, onManual }: Props)
 
   const scan = async (source: 'camera' | 'gallery') => {
     setMessage(null);
-    const photo = await pickReceipt(source);
-    if (!photo.ok) {
-      if (photo.message) setMessage(photo.message);
+    const picked = await pickReceipt(source);
+    if (!picked.ok) {
+      if (picked.message) setMessage(picked.message);
       return;
     }
+    // Data saver: say how much data the upload costs and ask first.
+    if (await getDataSaver()) {
+      setPhoto({ base64: picked.base64, mimeType: picked.mimeType });
+      setStep('confirm');
+      return;
+    }
+    send(picked.base64, picked.mimeType);
+  };
+
+  const send = async (base64: string, mimeType: string) => {
     setStep('reading');
-    const { receipt: r, error } = await readReceipt(photo.base64, photo.mimeType);
+    const { receipt: r, error } = await readReceipt(base64, mimeType);
     if (!r) {
       setMessage(error);
       setStep('error');
@@ -104,6 +116,11 @@ export function ReceiptScanSheet({ visible, onClose, onSaved, onManual }: Props)
         />
         <Button label="Discard" variant="ghost" block onPress={onClose} />
       </View>
+    ) : step === 'confirm' && photo ? (
+      <View style={{ gap: space.xs }}>
+        <Button label="Send it" block onPress={() => send(photo.base64, photo.mimeType)} />
+        <Button label="Enter it by hand instead" variant="ghost" block onPress={onManual} />
+      </View>
     ) : step === 'error' ? (
       <View style={{ gap: space.xs }}>
         <Button label="Try another photo" block onPress={() => setStep('pick')} />
@@ -125,6 +142,12 @@ export function ReceiptScanSheet({ visible, onClose, onSaved, onManual }: Props)
             Google's Gemini reads the photo to fill in the amount. Outlast doesn't keep the photo, only the expense you save.
           </Text>
         </>
+      ) : null}
+
+      {step === 'confirm' && photo ? (
+        <Text style={styles.body}>
+          Data saver is on. Reading this slip sends about {Math.max(1, Math.round((photo.base64.length * 0.75) / 1024))}KB of data. Send it?
+        </Text>
       ) : null}
 
       {step === 'reading' ? (

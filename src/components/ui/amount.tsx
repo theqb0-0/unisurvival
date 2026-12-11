@@ -30,6 +30,9 @@ export function Amount({ value, size = 'md', tone = 'default', plus, cents, styl
       style={[amountFont, amountSize[size], { color }, style]}
       numberOfLines={1}
       adjustsFontSizeToFit={size === 'hero' || size === 'xl'}
+      // Big numbers grow with the phone's font size but shrink to fit instead of clipping.
+      maxFontSizeMultiplier={size === 'hero' ? 1.4 : size === 'xl' ? 1.6 : undefined}
+      minimumFontScale={0.5}
       accessibilityLabel={`${plus ? 'plus ' : ''}${text.replace('+', '')}`}
     >
       {text}

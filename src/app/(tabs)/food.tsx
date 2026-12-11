@@ -1,5 +1,5 @@
 import { useFocusEffect, useRouter } from 'expo-router';
-import { ChefHat, Package, Plus, ScanLine, ShoppingBasket } from 'lucide-react-native';
+import { CalendarCheck, ChefHat, Lock, Package, Plus, ScanLine, ShoppingBasket } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -20,10 +20,16 @@ import { Deal, loadDeals } from '../../lib/deals';
 import { addToShopping, FoodData, loadFood } from '../../lib/food-data';
 import { combos, foodRunway, itemDaysLeft, slotNow } from '../../lib/grocery';
 import { setFoodSetup } from '../../lib/month';
+import { getShopDay, ShopDay } from '../../lib/prefs';
+import { checkinsBetween } from '../../lib/recap';
+import { ShopDaySheet, shopDayLabel } from '../../components/shop-day-sheet';
 import { supabase } from '../../lib/supabase';
 import type { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
 import { NAV_CLEARANCE, space, type as t } from '../../theme/tokens';
+
+/** Check-ins in the last 30 days that unlock partner deals. */
+const UNLOCK_CHECKINS = 5;
 
 const SLOT_SHORT = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Supper', any: 'Now' } as const;
 
@@ -38,6 +44,9 @@ export default function FoodScreen() {
   const [toast, setToast] = useState<string | null>(null);
   const [mealsOpen, setMealsOpen] = useState(false);
   const [deals, setDeals] = useState<Deal[]>([]);
+  const [checkins, setCheckins] = useState(0);
+  const [shopDay, setShopDayState] = useState<ShopDay>(null);
+  const [shopOpen, setShopOpen] = useState(false);
 
   const load = useCallback(async () => {
     const d = await loadFood();
@@ -50,6 +59,8 @@ export default function FoodScreen() {
     const dl = await loadDeals('food');
     if (dl.error) console.warn('deals', dl.error);
     setDeals(dl.deals);
+    setCheckins(await checkinsBetween(new Date(Date.now() - 29 * 86400000), new Date()));
+    setShopDayState(await getShopDay());
   }, [router]);
 
   useFocusEffect(
@@ -141,6 +152,23 @@ export default function FoodScreen() {
           </Card>
         ) : null}
 
+        {data.cooks && view.stocked.length === 0 && !data.needsMigration ? (
+          <Card style={{ marginBottom: space.md }}>
+            <Text style={styles.bodyStrong}>What's in your cupboard?</Text>
+            <Text style={[styles.body, { marginTop: 4 }]}>
+              Tap the staples you have, like rice, pap or eggs. Outlast counts how many days of food that is, so your money and food plan together.
+            </Text>
+            <Button
+              label="Tap what I have"
+              size="sm"
+              variant="secondary"
+              icon={Package}
+              style={{ marginTop: space.sm }}
+              onPress={() => router.push({ pathname: '/onboarding/cupboard', params: { from: 'food' } })}
+            />
+          </Card>
+        ) : null}
+
         {data.cooks ? (
           <View style={styles.numberBlock}>
             <Text style={styles.heroSub}>Your food lasts about</Text>
@@ -210,12 +238,19 @@ export default function FoodScreen() {
             title="Shopping list"
             subtitle={
               data.shopping.length === 0
-                ? 'Empty'
+                ? 'Empty. Add what you need for the next shop'
                 : `${data.shopping.length} ${data.shopping.length === 1 ? 'item' : 'items'}${view.listTotal ? `, about ${formatRand(view.listTotal)}` : ''}`
             }
             Icon={ShoppingBasket}
             chevron
             onPress={() => router.push('/grocery/shopping')}
+          />
+          <ListRow
+            title="Shop day"
+            subtitle={shopDay ? shopDayLabel(shopDay) : 'When will you shop this week?'}
+            Icon={CalendarCheck}
+            chevron
+            onPress={() => setShopOpen(true)}
           />
           <ListRow
             title="Pantry"
@@ -246,11 +281,24 @@ export default function FoodScreen() {
           <Button label="Scan a till slip" icon={ScanLine} variant="ghost" size="md" onPress={openScan} />
         </View>
 
-        {deals.map(d => (
-          <View key={d.id} style={{ marginTop: space.md }}>
-            <DealCard deal={d} onError={setToast} />
-          </View>
-        ))}
+        {/* Deals unlock with check-ins, never with spending, and never as a pop-up over the key number. */}
+        {deals.length > 0 && checkins < UNLOCK_CHECKINS ? (
+          <Card style={{ marginTop: space.md }}>
+            <View style={styles.inline}>
+              <Lock size={16} color={colors.textMedium} />
+              <Text style={styles.bodyStrong}>Partner deals</Text>
+            </View>
+            <Text style={[styles.body, { marginTop: 4 }]}>
+              Check in on {UNLOCK_CHECKINS} days to unlock them. You're on {checkins}. Just opening Outlast counts.
+            </Text>
+          </Card>
+        ) : (
+          deals.map(d => (
+            <View key={d.id} style={{ marginTop: space.md }}>
+              <DealCard deal={d} onError={setToast} />
+            </View>
+          ))
+        )}
       </ScrollView>
 
       <Sheet
@@ -267,6 +315,16 @@ export default function FoodScreen() {
           options={['2', '3', '4'].map(v => ({ value: v, label: v }))}
         />
       </Sheet>
+      <ShopDaySheet
+        visible={shopOpen}
+        value={shopDay}
+        onClose={() => setShopOpen(false)}
+        onSaved={d => {
+          setShopOpen(false);
+          setShopDayState(d);
+          setToast(d ? `Shop day set: ${shopDayLabel(d)}. Your list shows on Home that day.` : 'Shop day cleared.');
+        }}
+      />
       <Snackbar message={toast} onDismiss={() => setToast(null)} bottom={110} />
     </SafeAreaView>
   );

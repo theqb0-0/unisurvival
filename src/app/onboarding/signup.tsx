@@ -73,7 +73,7 @@ export default function SignupScreen() {
       <OnboardingHeader
         title="Let's get you in."
         sub="Free to start. No card needed."
-        step={{ current: 1, total: 3 }}
+        step={{ current: 3, total: 4 }}
       />
 
       <View style={styles.body}>

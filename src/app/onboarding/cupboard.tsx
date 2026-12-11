@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -36,6 +36,10 @@ const PERISHABLE = new Set(['Bread', 'Cabbage', 'Milk']);
  */
 export default function CupboardScreen() {
   const router = useRouter();
+  // Opened from Food on the first visit, or (older flow) straight after setup.
+  const { from } = useLocalSearchParams<{ from?: string }>();
+  const fromFood = from === 'food';
+  const done = () => (fromFood ? router.back() : router.replace('/(tabs)'));
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [cooks, setCooks] = useState<'cook' | 'res'>('cook');
@@ -95,13 +99,13 @@ export default function CupboardScreen() {
       }
     }
     setSaving(false);
-    router.replace('/(tabs)');
+    done();
   };
 
   return (
     <SafeAreaView style={styles.safe}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <OnboardingHeader title="What's in your cupboard?" sub="Tap what you have. Outlast works out how long it lasts." showBack={false} />
+        <OnboardingHeader title="What's in your cupboard?" sub="Tap what you have. Outlast works out how long it lasts." showBack={fromFood} />
 
         <View style={styles.body}>
           <Text style={styles.label}>How do you eat?</Text>
@@ -136,8 +140,8 @@ export default function CupboardScreen() {
 
           {error ? <Text style={styles.error}>{error}</Text> : null}
 
-          <Button label="Show me my month" block loading={saving} onPress={finish} style={{ marginTop: space.xl }} />
-          <Button label="Skip for now" variant="ghost" size="sm" onPress={() => router.replace('/(tabs)')} style={{ alignSelf: 'center', marginTop: space.xs }} />
+          <Button label={fromFood ? 'Count my food' : 'Show me my month'} block loading={saving} onPress={finish} style={{ marginTop: space.xl }} />
+          <Button label="Skip for now" variant="ghost" size="sm" onPress={done} style={{ alignSelf: 'center', marginTop: space.xs }} />
         </View>
       </ScrollView>
     </SafeAreaView>

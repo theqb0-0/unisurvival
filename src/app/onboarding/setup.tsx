@@ -14,6 +14,8 @@ import { OnboardingHeader } from '../../components/onboarding-header';
 import { PrimaryButton } from '../../components/primary-button';
 import { ordinal } from '../../lib/format';
 import { supabase } from '../../lib/supabase';
+import { markCheckin } from '../../lib/recap';
+import { setPendingSetup } from '../../lib/prefs';
 
 const PAYDAY_PRESETS = [1, 7, 15, 25];
 import { ThemeColors } from '../../theme/colors';
@@ -60,10 +62,13 @@ export default function SetupScreen() {
 
     const { data: { user } } = await supabase.auth.getUser();
 
+    // Value first: before sign-up, keep the answers on the phone and show what they mean.
     if (!user) {
+      await setPendingSetup({ name: '', allowance: allowanceNum, payday: paydayNum });
+      // Your first check-in counts from today (honest endowed progress).
+      await markCheckin();
       setLoading(false);
-      setInlineError('Session expired. Sign in again.');
-      router.replace('/onboarding/signin');
+      router.push('/onboarding/reveal');
       return;
     }
 
@@ -99,16 +104,16 @@ export default function SetupScreen() {
       return;
     }
 
-    router.replace('/onboarding/cupboard');
+    // The cupboard step now waits for the first visit to Food.
+    router.replace('/(tabs)');
   };
 
   return (
     <SafeAreaView style={styles.container}>
       <OnboardingHeader
-        title="Let's set you up."
-        sub="Two things. Takes 30 seconds."
-        step={{ current: 3, total: 3 }}
-        showBack={false}
+        title="Let's see your month."
+        sub="Two things, 20 seconds. No sign-up yet."
+        step={{ current: 1, total: 4 }}
       />
 
       <View style={styles.body}>
@@ -178,7 +183,7 @@ export default function SetupScreen() {
         </Text>
 
         <PrimaryButton
-          label="Let's go"
+          label="Show me my month"
           onPress={handleSetup}
           loading={loading}
           style={{ marginTop: 28 }}

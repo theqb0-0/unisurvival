@@ -15,6 +15,7 @@ import { supabase } from '../../lib/supabase';
 import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
 import { mapAuthError, profileNeedsSetup } from '../../lib/auth-helpers';
+import { getPendingSetup, setHadSession, setPendingSetup } from '../../lib/prefs';
 
 export default function VerifyScreen() {
   const router = useRouter();
@@ -66,7 +67,7 @@ export default function VerifyScreen() {
 
     if (!data.user) {
       setLoading(false);
-      setInlineError('Something went wrong. Try again in a moment.');
+      setInlineError("Couldn't finish signing in. Ask for a new code and try again.");
       return;
     }
 
@@ -91,6 +92,32 @@ export default function VerifyScreen() {
       }
     }
 
+    // Value-first onboarding: the allowance and payday picked before sign-up are saved now.
+    const pending = await getPendingSetup();
+    // Never overwrite a returning person's month with answers typed before they signed in.
+    if (pending && (isSignup || profileNeedsSetup(existing))) {
+      const { error: setupError } = await supabase
+        .from('profiles')
+        .update({ allowance: pending.allowance, payday: pending.payday })
+        .eq('id', data.user.id);
+      if (setupError) {
+        setLoading(false);
+        setInlineError(`Signed in, but your month didn't save. ${setupError.message}`);
+        return;
+      }
+      const now = new Date();
+      const { error: budgetError } = await supabase
+        .from('budgets')
+        .insert({ user_id: data.user.id, month: now.getMonth() + 1, year: now.getFullYear(), allowance: pending.allowance, spent: 0 });
+      // The budgets row is a legacy extra; a duplicate or missing table shouldn't block sign-in.
+      if (budgetError && !budgetError.message.toLowerCase().includes('duplicate') && !budgetError.message.toLowerCase().includes('does not exist')) {
+        setLoading(false);
+        setInlineError(`Signed in, but your month didn't save. ${budgetError.message}`);
+        return;
+      }
+      await setPendingSetup(null);
+    }
+
     const { data: profile, error: profileError } = await supabase
       .from('profiles')
       .select('*')
@@ -98,6 +125,7 @@ export default function VerifyScreen() {
       .maybeSingle();
 
     setLoading(false);
+    await setHadSession(true);
 
     if (profileError) {
       setInlineError(mapAuthError(profileError.message));
@@ -111,7 +139,7 @@ export default function VerifyScreen() {
     <SafeAreaView style={styles.container}>
       <OnboardingHeader
         title="Enter your code."
-        step={isSignup ? { current: 2, total: 3 } : undefined}
+        step={isSignup ? { current: 4, total: 4 } : undefined}
       />
 
       <View style={styles.body}>

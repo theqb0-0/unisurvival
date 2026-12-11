@@ -10,6 +10,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
+import { AppLockGate } from '../components/app-lock';
 import { LogSheetProvider } from '../components/log-sheet';
 import { ThemeProvider } from '../theme/ThemeContext';
 
@@ -37,6 +38,7 @@ export default function RootLayout() {
 
   return (
     <ThemeProvider>
+      <AppLockGate>
       <LogSheetProvider>
         <Stack screenOptions={{ headerShown: false }}>
           <Stack.Screen name="index" />
@@ -51,9 +53,11 @@ export default function RootLayout() {
           <Stack.Screen name="onboarding/verify" />
           <Stack.Screen name="onboarding/setup" />
           <Stack.Screen name="onboarding/cupboard" />
+          <Stack.Screen name="onboarding/reveal" />
           <Stack.Screen name="dev/kit" />
         </Stack>
       </LogSheetProvider>
+      </AppLockGate>
     </ThemeProvider>
   );
 }

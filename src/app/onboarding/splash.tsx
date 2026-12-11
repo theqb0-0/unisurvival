@@ -35,12 +35,12 @@ export default function SplashScreen() {
           <Text style={styles.tagline} accessibilityRole="header">
             {'Make the\nmonth last.'}
           </Text>
-          <Text style={styles.sub}>See how many days your money and food last.</Text>
+          <Text style={styles.sub}>See how many days your money and food last, even when your allowance is late.</Text>
           <Text style={styles.edition}>Student edition</Text>
         </View>
 
         <View style={styles.bottom}>
-          <Button label="Get started" variant="ink" block onPress={() => router.push('/onboarding/problem')} />
+          <Button label="Get started" variant="ink" block onPress={() => router.push('/onboarding/setup')} />
           <Button label="I already have an account" variant="inkOutline" block onPress={() => router.push('/onboarding/signin')} />
         </View>
       </SafeAreaView>

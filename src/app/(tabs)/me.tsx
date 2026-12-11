@@ -1,6 +1,27 @@
 import Constants from 'expo-constants';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { BookOpen, CalendarClock, CalendarDays, Salad, Languages, LogOut, Moon, ShieldCheck, Sparkles, Trash2, Wallet } from 'lucide-react-native';
+import {
+  Bell,
+  BookOpen,
+  CalendarClock,
+  CalendarDays,
+  Fingerprint,
+  Languages,
+  LifeBuoy,
+  LogOut,
+  Mail,
+  MessageCircle,
+  Moon,
+  PartyPopper,
+  RotateCcw,
+  Salad,
+  ShieldCheck,
+  ShoppingBasket,
+  Signal,
+  Sparkles,
+  Trash2,
+  Wallet,
+} from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Linking, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -11,7 +32,27 @@ import { setFoodSetup } from '../../lib/month';
 import { formatRand, ordinal, parseRand } from '../../lib/format';
 import { getGreetingLang, GREETING_LANGS, GreetingLang, setGreetingLang } from '../../lib/greeting';
 import { Guide, GUIDES } from '../../lib/learn';
-import { PRIVACY_URL } from '../../lib/links';
+import { PRIVACY_URL, SUPPORT_EMAIL, SUPPORT_REPLY_TIME, SUPPORT_WHATSAPP } from '../../lib/links';
+import { canLock, unlock } from '../../components/app-lock';
+import {
+  getAppLock,
+  getCelebrate,
+  getDataSaver,
+  getLogTimes,
+  getReminders,
+  getShopDay,
+  paydaysMade,
+  setAppLock,
+  setCelebrate,
+  setDataSaver,
+  setFreshStart,
+  setHadSession,
+  setReminders,
+  ShopDay,
+} from '../../lib/prefs';
+import { checkinsBetween } from '../../lib/recap';
+import { allowReminders } from '../../lib/reminders';
+import { ShopDaySheet, shopDayLabel } from '../../components/shop-day-sheet';
 import { isoDate, parseLocal } from '../../lib/cycle';
 import { loadMoney, loadProfile, summarise } from '../../lib/money-data';
 import { PaydaySheet } from '../../components/month-sheets';
@@ -43,6 +84,59 @@ export default function MeScreen() {
   const [signingOut, setSigningOut] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [celebrate, setCelebrateState] = useState(true);
+  const [dataSaver, setDataSaverState] = useState(false);
+  const [reminders, setRemindersState] = useState(false);
+  const [lock, setLockState] = useState(false);
+  const [shopDay, setShopDayState] = useState<ShopDay>(null);
+  const [shopOpen, setShopOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [wins, setWins] = useState({ made: 0, checkins: 0, logSecs: null as number | null });
+
+  const loadPrefs = useCallback(async () => {
+    setCelebrateState(await getCelebrate());
+    setDataSaverState(await getDataSaver());
+    setRemindersState(await getReminders());
+    setLockState(await getAppLock());
+    setShopDayState(await getShopDay());
+    const times = await getLogTimes();
+    setWins({
+      made: await paydaysMade(),
+      checkins: await checkinsBetween(new Date(Date.now() - 29 * 86400000), new Date()),
+      logSecs: times.length ? Math.round((times.reduce((a, b) => a + b, 0) / times.length / 1000) * 10) / 10 : null,
+    });
+  }, []);
+
+  const startFresh = async () => {
+    const m = await loadMoney();
+    if (m.errors.length) return setToast(m.errors[0]);
+    const v = summarise(m);
+    await setFreshStart({ date: isoDate(new Date()), left: v.spokenFor > 0 ? v.free : Math.max(v.left, 0), cycleStart: isoDate(v.cycle.start) });
+    setToast('Fresh start. Your pace on Home now counts from today. Nothing was deleted.');
+  };
+
+  const toggleReminders = async (on: boolean) => {
+    if (on && !(await allowReminders())) {
+      setToast('Reminders need notification permission. You can allow it in your phone settings.');
+      return;
+    }
+    await setReminders(on);
+    setRemindersState(on);
+    setToast(on ? 'Reminders on: payday morning, the evening before a payment, and your shop day.' : 'Reminders off.');
+  };
+
+  const toggleLock = async (on: boolean) => {
+    if (on) {
+      if (!(await canLock())) return setToast('Set a screen lock or fingerprint on your phone first, then turn this on.');
+      const r = await unlock();
+      if (!r.ok) {
+        if (r.message) setToast(r.message);
+        return;
+      }
+    }
+    await setAppLock(on);
+    setLockState(on);
+  };
 
   const load = useCallback(async () => {
     setLang(await getGreetingLang());
@@ -65,7 +159,8 @@ export default function MeScreen() {
   useFocusEffect(
     useCallback(() => {
       load().finally(() => setLoading(false));
-    }, [load]),
+      loadPrefs();
+    }, [load, loadPrefs]),
   );
 
   const pickLang = async (l: GreetingLang) => {
@@ -84,6 +179,8 @@ export default function MeScreen() {
       return;
     }
     setSigningOut(false);
+    // Signing out on purpose isn't a session ending, so no "you were signed out" message next time.
+    await setHadSession(false);
     router.replace('/onboarding/splash');
   };
 
@@ -151,6 +248,14 @@ export default function MeScreen() {
             onPress={openPayday}
           />
           <ListRow
+            title="Start fresh from today"
+            subtitle="Pace counts from today, nothing deleted"
+            Icon={RotateCcw}
+            tone="lime"
+            chevron
+            onPress={startFresh}
+          />
+          <ListRow
             title="Food"
             subtitle={
               profile?.cooks === false
@@ -167,11 +272,107 @@ export default function MeScreen() {
           />
         </Card>
 
+        <SectionHeader title="Your wins" />
+        <View style={styles.wins}>
+          <View style={styles.win}>
+            <PartyPopper size={20} color={colors.greenText} />
+            <Text style={styles.winNum}>{wins.made}</Text>
+            <Text style={styles.sub}>{wins.made === 1 ? 'payday made' : 'paydays made'}</Text>
+          </View>
+          <View style={styles.win}>
+            <CalendarDays size={20} color={colors.greenText} />
+            <Text style={styles.winNum}>{wins.checkins}</Text>
+            <Text style={styles.sub}>check-ins in 30 days</Text>
+          </View>
+          <View style={styles.win}>
+            <Sparkles size={20} color={colors.greenText} />
+            <Text style={styles.winNum}>{wins.logSecs !== null ? `${wins.logSecs}s` : 'New'}</Text>
+            <Text style={styles.sub}>your time to log</Text>
+          </View>
+        </View>
+        <Text style={[styles.sub, { marginTop: space.xs }]}>
+          Check in on 5 days in a month to unlock partner deals on Food. Wins only go up; nothing resets.
+        </Text>
+
         <SectionHeader title="Make it yours" />
         <Card padding="none">
           <ListRow
+            title="Celebrate my wins"
+            subtitle="A little hype when things go well"
+            Icon={PartyPopper}
+            tone="neutral"
+            trailing={
+              <Switch
+                value={celebrate}
+                onValueChange={async v => {
+                  setCelebrateState(v);
+                  await setCelebrate(v);
+                }}
+                trackColor={{ true: colors.switchTrackOn, false: colors.switchTrackOff }}
+                thumbColor={colors.switchThumb}
+                accessibilityLabel="Celebrate my wins"
+              />
+            }
+          />
+          <ListRow
+            title="Reminders"
+            subtitle="Payday, bills due, shop day"
+            Icon={Bell}
+            tone="neutral"
+            trailing={
+              <Switch
+                value={reminders}
+                onValueChange={toggleReminders}
+                trackColor={{ true: colors.switchTrackOn, false: colors.switchTrackOff }}
+                thumbColor={colors.switchThumb}
+                accessibilityLabel="Reminders"
+              />
+            }
+          />
+          <ListRow
+            title="Shop day"
+            subtitle={shopDay ? `${shopDayLabel(shopDay)}. Tap to change.` : 'When will you shop this week?'}
+            Icon={ShoppingBasket}
+            tone="neutral"
+            chevron
+            onPress={() => setShopOpen(true)}
+          />
+          <ListRow
+            title="Data saver"
+            subtitle="Ask before sending photos"
+            Icon={Signal}
+            tone="neutral"
+            trailing={
+              <Switch
+                value={dataSaver}
+                onValueChange={async v => {
+                  setDataSaverState(v);
+                  await setDataSaver(v);
+                }}
+                trackColor={{ true: colors.switchTrackOn, false: colors.switchTrackOff }}
+                thumbColor={colors.switchThumb}
+                accessibilityLabel="Data saver"
+              />
+            }
+          />
+          <ListRow
+            title="App lock"
+            subtitle="Fingerprint, face or phone PIN"
+            Icon={Fingerprint}
+            tone="neutral"
+            trailing={
+              <Switch
+                value={lock}
+                onValueChange={toggleLock}
+                trackColor={{ true: colors.switchTrackOn, false: colors.switchTrackOff }}
+                thumbColor={colors.switchThumb}
+                accessibilityLabel="App lock"
+              />
+            }
+          />
+          <ListRow
             title="Dark mode"
-            subtitle="Charcoal, easier on the eyes at night"
+            subtitle="Charcoal, easier at night"
             Icon={Moon}
             tone="neutral"
             trailing={
@@ -224,6 +425,19 @@ export default function MeScreen() {
           </Text>
         </Card>
 
+        <SectionHeader title="Help" />
+        <Card padding="none">
+          <ListRow
+            title="Help and feedback"
+            subtitle={SUPPORT_REPLY_TIME}
+            Icon={LifeBuoy}
+            tone="neutral"
+            chevron
+            onPress={() => setHelpOpen(true)}
+            divider={false}
+          />
+        </Card>
+
         <SectionHeader title="Privacy and your data" />
         <Card padding="none">
           {PRIVACY_URL ? (
@@ -273,6 +487,46 @@ export default function MeScreen() {
           setToast(msg);
         }}
       />
+      <ShopDaySheet
+        visible={shopOpen}
+        value={shopDay}
+        onClose={() => setShopOpen(false)}
+        onSaved={d => {
+          setShopOpen(false);
+          setShopDayState(d);
+          setToast(d ? `Shop day set: ${shopDayLabel(d)}.` : 'Shop day cleared.');
+        }}
+      />
+      <Sheet visible={helpOpen} onClose={() => setHelpOpen(false)} title="Help and feedback" footer={<Button label="Done" block onPress={() => setHelpOpen(false)} />}>
+        <Text style={styles.body}>
+          Stuck, found a bug, or have an idea? Message us. A real person reads every message. {SUPPORT_REPLY_TIME}
+        </Text>
+        <View style={{ gap: space.xs, marginTop: space.md }}>
+          {SUPPORT_WHATSAPP ? (
+            <Button
+              label="WhatsApp us"
+              icon={MessageCircle}
+              variant="secondary"
+              block
+              onPress={() =>
+                Linking.openURL(`https://wa.me/${SUPPORT_WHATSAPP}?text=${encodeURIComponent('Hi Outlast, ')}`).catch(() =>
+                  setToast("Couldn't open WhatsApp."),
+                )
+              }
+            />
+          ) : null}
+          {SUPPORT_EMAIL ? (
+            <Button
+              label="Email us"
+              icon={Mail}
+              variant="secondary"
+              block
+              onPress={() => Linking.openURL(`mailto:${SUPPORT_EMAIL}?subject=Outlast%20feedback`).catch(() => setToast("Couldn't open email."))}
+            />
+          ) : null}
+        </View>
+        <Text style={[styles.sub, { marginTop: space.md }]}>Never send your bank PIN, passwords or ID number in a message. Outlast will never ask for them.</Text>
+      </Sheet>
       <EditMonthSheet
         visible={editing}
         profile={profile}
@@ -342,6 +596,7 @@ function DeleteAccountSheet({ visible, onClose, onDeleted }: { visible: boolean;
       return setError(`Couldn't delete your account. ${err.message}`);
     }
     await supabase.auth.signOut();
+    await setHadSession(false);
     setBusy(false);
     setConfirm('');
     onDeleted();
@@ -481,5 +736,8 @@ function createStyles(colors: ThemeColors) {
     chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs, marginTop: 4 },
     proHead: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
     footer: { alignItems: 'center', gap: 6, marginTop: space.xl },
+    wins: { flexDirection: 'row', gap: space.sm },
+    win: { flex: 1, backgroundColor: colors.card, borderRadius: 20, borderWidth: 1, borderColor: colors.border, padding: space.sm, gap: 2 },
+    winNum: { ...t.h2, color: colors.textDark, marginTop: 4 },
   });
 }

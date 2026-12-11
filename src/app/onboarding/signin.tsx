@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ComponentRef, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -19,6 +19,7 @@ import { isNoAccountError, isValidEmail, mapAuthError } from '../../lib/auth-hel
 
 export default function SigninScreen() {
   const router = useRouter();
+  const { expired } = useLocalSearchParams<{ expired?: string }>();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
@@ -69,7 +70,11 @@ export default function SigninScreen() {
     <SafeAreaView style={styles.container}>
       <OnboardingHeader
         title="Welcome back."
-        sub="Enter your email and we'll send you a sign-in code."
+        sub={
+          expired
+            ? 'Your session ended, so we signed you out to keep your money safe. Enter your email and we will send a code. Nothing you logged is lost.'
+            : "Enter your email and we'll send you a sign-in code."
+        }
       />
 
       <View style={styles.body}>

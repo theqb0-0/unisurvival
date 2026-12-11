@@ -46,6 +46,18 @@
           "cameraPermission": "Take a photo of your till slip so Outlast can fill in the amount.",
           "microphonePermission": false
         }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#8FD400"
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Use Face ID to open Outlast."
+        }
       ]
     ],
     "experiments": {

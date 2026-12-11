@@ -57,7 +57,7 @@ export function Pill({ label, tone = 'neutral', onHero }: PillProps) {
   const { colors } = useTheme();
   // MTN lesson: status is a word, not a coloured capsule. A small dot carries the tone.
   const dot = {
-    good: colors.green,
+    good: colors.greenText,
     tight: colors.statusTight,
     slow: colors.statusSlow,
     lime: colors.lime,

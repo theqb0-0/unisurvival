@@ -28,7 +28,7 @@ import {
   Sheet,
 } from '../../components/ui';
 import type { TileTone } from '../../components/ui';
-import { CATEGORIES, categoryFor } from '../../lib/categories';
+import { CATEGORIES, categoryByKey, categoryFor } from '../../lib/categories';
 import { isoDate } from '../../lib/cycle';
 import { DebitOrder } from '../../lib/debit-orders';
 import { formatRand, formatShortDate, ordinal, parseRand } from '../../lib/format';
@@ -126,6 +126,9 @@ export default function MoneyScreen() {
     load();
   };
 
+  const goal = view.upcoming.find(u => u.kind === 'task' && u.type === 'save');
+  const foodBudget = Number(data.profile?.food_budget) || 0;
+  const foodSpent = view.byCategory.find(([k]) => k === 'food')?.[1] ?? 0;
   const iOwe = data.debts.filter(d => d.direction === 'i_owe');
   const owedToMe = data.debts.filter(d => d.direction === 'owed_to_me');
   const now = new Date();
@@ -199,6 +202,78 @@ export default function MoneyScreen() {
             </Text>
           </Card>
         ) : null}
+
+        <Card style={{ marginTop: space.md }}>
+          <View style={styles.cardHead}>
+            <Text style={styles.heroText} accessibilityRole="header">
+              This month
+            </Text>
+            <Text style={styles.muted}>{formatRand(view.spent)} spent</Text>
+          </View>
+          {view.byCategory.length === 0 ? (
+            <Text style={[styles.muted, { marginTop: space.xs }]}>Nothing logged since payday. Tap Log to add your first spend.</Text>
+          ) : (
+            view.byCategory.slice(0, 5).map(([key, value]) => (
+              <View key={key} style={styles.barRow}>
+                <Text style={styles.barLabel} numberOfLines={1}>
+                  {categoryByKey(key).label}
+                </Text>
+                <View style={{ flex: 1 }}>
+                  <Bar value={value} max={view.byCategory[0][1]} color={cats[key].solid} height={10} />
+                </View>
+                <Amount value={value} size="sm" style={styles.barAmount} />
+              </View>
+            ))
+          )}
+          {foodBudget ? (
+            <View style={styles.foodLine}>
+              <Text style={styles.muted}>
+                Food money: {formatRand(Math.max(foodBudget - foodSpent, 0))} of {formatRand(foodBudget)} left
+              </Text>
+              <Bar value={Math.min(foodSpent, foodBudget)} max={foodBudget} color={cats.food.solid} height={6} />
+            </View>
+          ) : null}
+        </Card>
+
+        {goal ? (
+          <Card style={{ marginTop: space.sm }} onPress={() => router.push('/tasks')} accessibilityLabel={`Saving goal: ${goal.title}`}>
+            <View style={styles.goalRow}>
+              <PiggyBank size={22} color={colors.textDark} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.bodyStrong} numberOfLines={1}>
+                  {goal.title}
+                </Text>
+                <Text style={styles.muted}>Save by {formatShortDate(isoDate(goal.date))}</Text>
+              </View>
+              {goal.amount ? <Amount value={goal.amount} size="md" /> : null}
+            </View>
+          </Card>
+        ) : null}
+
+        <Card style={{ marginTop: space.sm }}>
+          <Text style={styles.heroText} accessibilityRole="header">
+            Money in since payday
+          </Text>
+          <Text style={[styles.muted, { marginTop: 2 }]}>A record of what arrived, in case you need to show it.</Text>
+          <View style={styles.inList}>
+            <View style={styles.inItem}>
+              <Text style={[styles.bodyStrong, { flex: 1 }]}>Allowance</Text>
+              <Text style={styles.muted}>
+                {data.profile?.cycle_start ? `Landed ${formatShortDate(data.profile.cycle_start)}` : `Payday ${formatShortDate(isoDate(view.cycle.start))}`}
+              </Text>
+              <Amount value={Number(data.profile?.allowance) || 0} size="sm" tone="positive" plus />
+            </View>
+            {data.income.map(x => (
+              <View key={x.id} style={styles.inItem}>
+                <Text style={[styles.bodyStrong, { flex: 1 }]} numberOfLines={1}>
+                  {x.note || 'Money in'}
+                </Text>
+                <Text style={styles.muted}>{formatShortDate(x.date)}</Text>
+                <Amount value={Number(x.amount)} size="sm" tone="positive" plus />
+              </View>
+            ))}
+          </View>
+        </Card>
 
         <View style={{ marginTop: space.lg }}>
           <Segmented
@@ -532,6 +607,16 @@ function AddDebtSheet({
   );
 }
 
+/** Defaults: the debit orders students most often have. Tap one to fill in the name and category. */
+const ORDER_SUGGESTIONS = [
+  { name: 'Phone contract', category: 'Data' },
+  { name: 'Data contract', category: 'Data' },
+  { name: 'Spotify', category: 'Music' },
+  { name: 'Gym', category: 'Hobbies' },
+  { name: 'Funeral cover', category: 'Other' },
+  { name: 'Bank fees', category: 'Fees' },
+];
+
 function AddOrderSheet({
   visible,
   onClose,
@@ -580,6 +665,20 @@ function AddOrderSheet({
       title="Add a debit order"
       footer={<Button label="Save" block loading={saving} onPress={save} />}
     >
+      <Text style={{ ...t.label, color: colors.textDark, marginBottom: 6 }}>Common ones</Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs, marginBottom: space.xs }}>
+        {ORDER_SUGGESTIONS.map(o => (
+          <Chip
+            key={o.name}
+            label={o.name}
+            selected={name === o.name}
+            onPress={() => {
+              setName(o.name);
+              setCategory(o.category);
+            }}
+          />
+        ))}
+      </View>
       <Field label="Name" value={name} onChangeText={setName} placeholder="Like Vodacom contract" maxLength={40} />
       <Field label="Amount each month" money value={amount} onChangeText={setAmount} placeholder="0" maxLength={9} />
       <Field
@@ -617,6 +716,14 @@ function createStyles(colors: ThemeColors) {
     numberBlock: { marginTop: space.xs },
     inRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: space.md, flexWrap: 'wrap' },
     inNote: { ...t.caption, color: colors.textMedium, flexShrink: 1 },
+    cardHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 2 },
+    barRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: 8 },
+    barLabel: { ...t.body, color: colors.textDark, width: 96 },
+    barAmount: { width: 60, textAlign: 'right' },
+    foodLine: { gap: 6, marginTop: space.sm, paddingTop: space.sm, borderTopWidth: 1, borderTopColor: colors.hairline },
+    goalRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+    inList: { marginTop: space.sm, gap: space.xs },
+    inItem: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
     heroSub: { ...t.body, color: colors.textMedium },
     heroText: { ...t.bodyStrong, color: colors.textDark },
     inline: { flexDirection: 'row', alignItems: 'baseline', gap: space.xs, marginTop: 2 },

@@ -5,6 +5,7 @@ import {
   Dumbbell,
   Music,
   Ellipsis,
+  Landmark,
   PartyPopper,
   Shirt,
   Siren,
@@ -30,6 +31,7 @@ export const CATEGORIES: Category[] = [
   { key: 'books', label: 'Textbooks', Icon: BookOpen },
   { key: 'fitness', label: 'Hobbies', Icon: Dumbbell },
   { key: 'music', label: 'Music', Icon: Music },
+  { key: 'fees', label: 'Fees', Icon: Landmark },
   { key: 'other', label: 'Other', Icon: Ellipsis },
 ];
 

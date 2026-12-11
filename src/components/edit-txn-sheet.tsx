@@ -14,8 +14,8 @@ import { Button, Chip, Sheet } from './ui';
 type Props = {
   txn: Txn | null;
   onClose: () => void;
-  /** Called after a save or delete, with a short message for the snackbar. */
-  onDone: (message: string) => void;
+  /** Called after a save or delete, with a short message for the snackbar and, for a delete, a way to undo it. */
+  onDone: (message: string, undo?: () => Promise<string | null>) => void;
 };
 
 /** Fix a spend you logged wrong, or delete it. */
@@ -57,7 +57,13 @@ export function EditTxnSheet({ txn, onClose, onDone }: Props) {
         : await supabase.from('transactions').delete().eq('id', txn.id);
     setBusy(false);
     if (err) return setError(`Couldn't ${kind === 'save' ? 'save' : 'delete'} that. ${err.message}`);
-    onDone(kind === 'save' ? `Updated to ${formatRand(value)}.` : `Deleted ${formatRand(Number(txn.amount))}.`);
+    if (kind === 'save') return onDone(`Updated to ${formatRand(value)}.`);
+    // Deleting asks once, and can still be undone for a few seconds.
+    const gone = { user_id: user.id, amount: txn.amount, category: txn.category, note: txn.note, type: 'expense', date: txn.date };
+    onDone(`Deleted ${formatRand(Number(txn.amount))}.`, async () => {
+      const { error: e } = await supabase.from('transactions').insert(gone);
+      return e ? `Couldn't bring it back. ${e.message}` : null;
+    });
   };
 
   return (

@@ -25,9 +25,9 @@ export const lightColors = {
   textDark: '#141516',
   textMedium: '#5C605A',
   navActive: '#121214',
-  navInactive: '#7A7E77',
+  navInactive: '#5C605A',
   navPill: '#E7F5CC',
-  muted: '#8A8E87',
+  muted: '#6E726B',
   hairline: '#E7E8E3',
   border: 'rgba(18, 18, 20, 0.08)',
   input: '#F5F6F2',
@@ -48,13 +48,15 @@ export const lightColors = {
   /** Status pills on the hero: on track, tight week, go slow. Never red. */
   statusGood: '#8FD400',
   statusGoodSoft: 'rgba(143, 212, 0, 0.18)',
-  statusTight: '#C7943C',
+  statusTight: '#9A6B1F',
   statusTightSoft: 'rgba(199, 148, 60, 0.20)',
-  statusSlow: '#DE8366',
+  statusSlow: '#B85C3F',
   statusSlowSoft: 'rgba(222, 131, 102, 0.22)',
   switchTrackOn: '#76B900',
   switchTrackOff: '#D5D8D0',
   switchThumb: '#FFFFFF',
+  /** Calm heads-up: money will run short. A dot or icon beside plain words, never a fill. Not red. */
+  warn: '#A65F00',
   /** Form and network errors only. Never for debts or spending. */
   danger: '#C2410C',
   overlay: 'rgba(18, 18, 20, 0.45)',
@@ -90,7 +92,7 @@ export const darkColors: ThemeColors = {
   navActive: '#F2F3EF',
   navInactive: '#8A8D87',
   navPill: '#323F1C',
-  muted: '#7C7F7A',
+  muted: '#8A8D87',
   hairline: '#2A2A30',
   border: 'rgba(242, 243, 239, 0.08)',
   input: '#1A1A1E',
@@ -115,6 +117,7 @@ export const darkColors: ThemeColors = {
   switchTrackOn: '#8FD400',
   switchTrackOff: '#3A3A42',
   switchThumb: '#F2F3EF',
+  warn: '#E0A642',
   danger: '#FB923C',
   overlay: 'rgba(0, 0, 0, 0.6)',
   onAccent: '#121214',
@@ -140,6 +143,7 @@ export type CategoryKey =
   | 'emergency'
   | 'fitness'
   | 'music'
+  | 'fees'
   | 'other';
 
 export type CategoryColor = { solid: string; soft: string; ink: string; on: string; icon: string };
@@ -156,6 +160,7 @@ export const lightCategories: CategoryColors = {
   emergency: { solid: '#61A3E6', soft: '#DFEDFA', ink: '#0A4475', on: '#121214', icon: '#3678B8' },
   fitness: { solid: '#819AE9', soft: '#E3EBFF', ink: '#323F6D', on: '#121214', icon: '#596FBB' },
   music: { solid: '#BD86CF', soft: '#F4E5F9', ink: '#54345E', on: '#121214', icon: '#915CA2' },
+  fees: { solid: '#8496A6', soft: '#E4EAEF', ink: '#2F3E4B', on: '#121214', icon: '#5C6F80' },
   other: { solid: '#A79B9E', soft: '#EDEBEC', ink: '#4A3F42', on: '#121214', icon: '#7C7174' },
 };
 
@@ -169,5 +174,6 @@ export const darkCategories: CategoryColors = {
   emergency: { solid: '#61A3E6', soft: '#2D3B4D', ink: '#90BFEE', on: '#121214', icon: '#61A3E6' },
   fitness: { solid: '#819AE9', soft: '#2B3248', ink: '#A7BBF9', on: '#121214', icon: '#819AE9' },
   music: { solid: '#BD86CF', soft: '#3B2C40', ink: '#D6ACE4', on: '#121214', icon: '#BD86CF' },
+  fees: { solid: '#8496A6', soft: '#2E353C', ink: '#AAB9C6', on: '#121214', icon: '#8496A6' },
   other: { solid: '#A79B9E', soft: '#3C3A3D', ink: '#C1B9BB', on: '#121214', icon: '#A79B9E' },
 };

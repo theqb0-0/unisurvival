@@ -96,9 +96,14 @@ export function PaydaySheet({ visible, lateUntil, left, foodDays, onClose, onDon
             <View style={styles.plan}>
               <Text style={styles.planTitle}>Your plan until {formatShortDate(isoDate(lateUntil))}</Text>
               <Text style={styles.body}>
-                {formatRand(Math.max(left, 0))} for {daysLeft} {daysLeft === 1 ? 'day' : 'days'}: about{' '}
-                <Text style={styles.strong}>{formatRand(Math.max(left, 0) / daysLeft)} a day</Text>.
-                {foodDays !== null ? ` Your food covers about ${foodDays} ${foodDays === 1 ? 'day' : 'days'}.` : ''}
+                <Text style={styles.strong}>{formatRand(Math.max(left, 0))}</Text> has to last {daysLeft}{' '}
+                {daysLeft === 1 ? 'day' : 'days'}. Keep{' '}
+                <Text style={styles.strong}>{formatRand((Math.max(left, 0) * Math.min(7, daysLeft)) / daysLeft)}</Text> for the last week.
+                {foodDays !== null
+                  ? foodDays >= daysLeft
+                    ? ' Your food covers it.'
+                    : ` Your food covers ${foodDays} of those days, so food comes first.`
+                  : ''}
               </Text>
             </View>
           ) : (
@@ -154,11 +159,13 @@ export function MatchBalanceSheet({ visible, left, onClose, onDone }: MatchProps
   const [value, setValue] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [step, setStep] = useState<'enter' | 'review'>('enter');
 
   useEffect(() => {
     if (visible) {
       setValue('');
       setError(null);
+      setStep('enter');
     }
   }, [visible]);
 
@@ -179,7 +186,7 @@ export function MatchBalanceSheet({ visible, left, onClose, onDone }: MatchProps
     <Sheet
       visible={visible}
       onClose={onClose}
-      title="Match your bank"
+      title={step === 'enter' ? 'Match your bank: step 1 of 2' : 'Match your bank: step 2 of 2'}
       footer={
         <View style={{ gap: space.xs, alignItems: 'center' }}>
           {error ? (
@@ -187,10 +194,40 @@ export function MatchBalanceSheet({ visible, left, onClose, onDone }: MatchProps
               {error}
             </Text>
           ) : null}
-          <Button label="Match it" block disabled={!ok} loading={busy} onPress={save} />
+          {step === 'enter' ? (
+            <Button label="Next: check the difference" block disabled={!ok} onPress={() => setStep('review')} />
+          ) : (
+            <>
+              <Button label={Math.abs(diff) < 1 ? 'Done' : 'Match it'} block loading={busy} onPress={save} />
+              <Button label="Back" variant="ghost" size="md" onPress={() => setStep('enter')} />
+            </>
+          )}
         </View>
       }
     >
+      {step === 'review' && ok ? (
+        <>
+          <View style={styles.compare}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.body}>Outlast says</Text>
+              <Text style={styles.compareNum}>{formatRand(left)}</Text>
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.body}>Your bank says</Text>
+              <Text style={styles.compareNum}>{formatRand(bank)}</Text>
+            </View>
+          </View>
+          <Text style={[styles.body, { marginTop: space.md }]}>
+            {Math.abs(diff) < 1
+              ? 'They match. Nothing to fix.'
+              : diff > 0
+                ? `${formatRand(diff)} left your account without being logged. Outlast books it once as "Untracked spending", so you don't have to remember every spend.`
+                : `${formatRand(-diff)} more is in your account than Outlast knew about. It's booked once as "Untracked money in".`}
+          </Text>
+          <Text style={[styles.body, { marginTop: space.xs }]}>Nothing else changes, and you can delete it later from Recent.</Text>
+        </>
+      ) : (
+        <>
       <Text style={styles.body}>
         Missed a few days? No stress. Type what your bank app shows for the account your allowance goes into. Outlast books the gap
         once, so your numbers are right again.
@@ -210,15 +247,8 @@ export function MatchBalanceSheet({ visible, left, onClose, onDone }: MatchProps
           maxLength={9}
         />
       </View>
-      {ok ? (
-        <Text style={[styles.body, { marginTop: space.sm }]}>
-          {Math.abs(diff) < 1
-            ? 'That matches Outlast already.'
-            : diff > 0
-              ? `${formatRand(diff)} will be booked as untracked spending.`
-              : `${formatRand(-diff)} will be booked as untracked money in.`}
-        </Text>
-      ) : null}
+        </>
+      )}
     </Sheet>
   );
 }
@@ -231,6 +261,8 @@ function createStyles(colors: ThemeColors) {
     stack: { gap: space.xs, marginTop: space.md },
     row: { flexDirection: 'row', gap: space.xs, marginTop: space.sm, flexWrap: 'wrap' },
     chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs },
+    compare: { flexDirection: 'row', gap: space.sm },
+    compareNum: { ...amountFont, fontSize: 24, color: colors.textDark, marginTop: 2 },
     plan: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, padding: space.md, backgroundColor: colors.card },
     planTitle: { ...t.h3, color: colors.textDark, marginBottom: 4 },
     amountBox: {

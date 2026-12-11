@@ -41,7 +41,8 @@ export async function pickReceipt(source: 'camera' | 'gallery'): Promise<PickRes
         message: source === 'camera' ? 'Allow camera access in your phone settings to scan.' : 'Allow photo access in your phone settings to pick a slip.',
       };
     }
-    const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.4, base64: true, exif: false };
+    // Compressed hard: a slip only needs to be readable, and photos cost data.
+    const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.3, base64: true, exif: false };
     const res = source === 'camera' ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
     if (res.canceled || !res.assets?.[0]) return { ok: false, message: null };
     const a = res.assets[0];

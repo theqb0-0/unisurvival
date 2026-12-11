@@ -297,7 +297,7 @@ export default function ShoppingScreen() {
         {mode === 'list' && listTotal > 0 ? (
           <Text style={[styles.body, { marginTop: space.md }]}>
             Your list comes to about {formatRand(listTotal)}
-            {free !== null ? `. You have ${formatRand(free)} free until payday.` : '.'}
+            {free !== null ? `. You have ${formatRand(free)} available until payday.` : '.'}
           </Text>
         ) : null}
         {mode === 'list' ? (

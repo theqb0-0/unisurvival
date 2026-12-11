@@ -7,12 +7,12 @@ export type Guide = { id: string; title: string; minutes: number; body: string[]
 export const GUIDES: Guide[] = [
   {
     id: 'daily-number',
-    title: 'One number a day',
+    title: 'The one number to watch',
     minutes: 2,
     body: [
-      'Big numbers lie. R1 500 feels like a lot on the 1st and like nothing on the 20th. A daily number tells the truth.',
-      'Outlast takes the money you have left, takes off your upcoming payments (debts, debit orders, payments you planned), and shares the rest over the days until payday. That is your daily amount.',
-      'Spend less than it today and tomorrow\'s number goes up. Spend more and it goes down. You never have to do the maths yourself.',
+      'Your bank balance lies a little. Part of it is already promised to a debit order or a friend you owe.',
+      'Outlast takes the money you have left and takes off your upcoming payments (debts, debit orders, payments you planned). What remains is what\'s available until payday. That is the number on Home.',
+      'The month bar under it shows if you\'re ahead or behind. Stay behind the line and the money reaches payday. You never have to do the maths yourself.',
     ],
   },
   {
@@ -22,7 +22,7 @@ export const GUIDES: Guide[] = [
     body: [
       'Some of your money is already taken before you touch it: the phone contract, the R50 you owe a friend, a Payflex instalment.',
       'Treat that money as gone. Add it in Money, and Home stops pretending you can spend it.',
-      'When a debt is paid, tap Settle. Your upcoming payments drop and your daily amount grows. That feels good, and it should.',
+      'When a debt is paid, tap Settle. Your upcoming payments drop and what\'s available grows. That feels good, and it should.',
     ],
   },
   {
@@ -31,7 +31,7 @@ export const GUIDES: Guide[] = [
     minutes: 3,
     body: [
       'Buy now, pay later splits a price into parts. It can be useful for something you would buy anyway. It is still money you owe.',
-      'Before you tap pay later, check one thing: do the instalments fit in your daily number on the days they leave? If not, wait.',
+      'Before you tap pay later, check one thing: will what\'s available still reach payday after each instalment leaves? If not, wait.',
       'Miss an instalment and there can be fees, and it can count against your credit record. Add every instalment as a debit order so it shows up on your runway.',
     ],
   },

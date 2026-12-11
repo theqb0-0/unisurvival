@@ -1,27 +1,27 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import {
+  CalendarClock,
   CalendarDays,
   ChartNoAxesColumn,
-  Gift,
-  Salad,
-  HandCoins,
+  CloudOff,
+  GraduationCap,
+  Info,
   PartyPopper,
-  PiggyBank,
   Plus,
-  Repeat,
-  Share2,
-  Smartphone,
-  Target,
+  RotateCcw,
+  Salad,
+  ShoppingBasket,
+  Sparkles,
+  TriangleAlert,
   Wallet,
 } from 'lucide-react-native';
+import type { LucideIcon } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, RefreshControl, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { EditTxnSheet } from '../../components/edit-txn-sheet';
-import { MatchBalanceSheet, PaydaySheet } from '../../components/month-sheets';
 import { useLogSheet } from '../../components/log-sheet';
-import { loadFood } from '../../lib/food-data';
-import { foodRunway, itemDaysLeft } from '../../lib/grocery';
+import { MatchBalanceSheet, PaydaySheet } from '../../components/month-sheets';
 import { Snackbar } from '../../components/snackbar';
 import {
   Amount,
@@ -29,68 +29,165 @@ import {
   Button,
   Card,
   IconButton,
+  IconTile,
   ListRow,
   PaceBar,
   Pill,
-  QuickAction,
-  QuickActionRow,
-  IconTile,
   SectionHeader,
   Sheet,
   Wordmark,
 } from '../../components/ui';
-import type { TileTone } from '../../components/ui';
 import { categoryByKey, categoryFor } from '../../lib/categories';
-import { getGreetingLang, greet, GreetingLang } from '../../lib/greeting';
-import { loadRecap, markCheckin, markIntroSeen, markRecapSeen, Recap, shouldShowIntro, shouldShowRecap } from '../../lib/recap';
 import { isoDate, Pace, PACE_LABEL, parseLocal, payCycle } from '../../lib/cycle';
+import { loadFood } from '../../lib/food-data';
 import { formatRand, formatShortDate } from '../../lib/format';
-import { loadMoney, MoneyData, summarise, Txn, UpcomingItem } from '../../lib/money-data';
+import { foodRunway, itemDaysLeft } from '../../lib/grocery';
+import { getGreetingLang, greet, GreetingLang } from '../../lib/greeting';
+import { loadMoney, MoneyData, summarise, Txn } from '../../lib/money-data';
+import { cachedHome, cacheHome, flushPending, isNetworkError, pendingTxns } from '../../lib/offline';
+import {
+  dismiss,
+  FreshStart,
+  getCelebrate,
+  getFreshStart,
+  getHadSession,
+  getShopDay,
+  isDismissed,
+  markWhatsNewSeen,
+  paydaysMade,
+  recordPaydayMade,
+  setFreshStart,
+  setHadSession,
+  ShopDay,
+  whatsNewPending,
+  WHATS_NEW_VERSION,
+} from '../../lib/prefs';
+import {
+  checkinsBetween,
+  loadRecap,
+  markCheckin,
+  markIntroSeen,
+  markRecapSeen,
+  Recap,
+  shouldShowIntro,
+  shouldShowRecap,
+} from '../../lib/recap';
+import { syncReminders } from '../../lib/reminders';
+import { cheer } from '../../lib/voice';
 import type { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
 import { NAV_CLEARANCE, space, type as t } from '../../theme/tokens';
 
-const TASK_LOOK: Record<string, { Icon: typeof HandCoins; tone: TileTone; verb: string }> = {
-  pay: { Icon: HandCoins, tone: 'transport', verb: 'Pay by' },
-  save: { Icon: PiggyBank, tone: 'social', verb: 'Save by' },
-  plan: { Icon: Target, tone: 'data', verb: 'Plan for' },
+type FoodState = { days: number | null; low: number; cooks: boolean; budget: number | null; spent: number };
+
+/** The one card Home shows under the pace bar. Picked by priority, so only the most useful thing shows. */
+type SmartCard = {
+  key: string;
+  Icon: LucideIcon;
+  title: string;
+  body: string;
+  /** warn: a calm heads-up (amber dot, plain words). Never red. */
+  tone?: 'warn' | 'lime';
+  action?: { label: string; onPress: () => void };
+  onPress?: () => void;
+  dismissKey?: string;
 };
 
-function lookFor(u: UpcomingItem) {
-  if (u.kind === 'task') return TASK_LOOK[u.type] ?? TASK_LOOK.plan;
-  return { Icon: Repeat, tone: categoryFor(u.type).key as TileTone, verb: 'Debit order' };
+const DAY_MS = 86400000;
+
+/** Semester starts (fresh-start moments): early February and late July. */
+function semesterKey(now: Date): string | null {
+  const m = now.getMonth();
+  const d = now.getDate();
+  if (m === 1 && d <= 14) return `semester-${now.getFullYear()}-1`;
+  if ((m === 6 && d >= 15) || (m === 7 && d <= 7)) return `semester-${now.getFullYear()}-2`;
+  return null;
+}
+
+/** Monday of this week, as a key for the new-week card. */
+function weekKey(now: Date): string {
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
+  return `week-${isoDate(d)}`;
 }
 
 export default function HomeScreen() {
   const router = useRouter();
-  const { colors, cats } = useTheme();
+  const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const { openLog, version } = useLogSheet();
+  const { openLog, reportLeft, version } = useLogSheet();
   const [data, setData] = useState<MoneyData | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [toastUndo, setToastUndo] = useState<(() => void) | null>(null);
   const [lang, setLang] = useState<GreetingLang>('en');
   const [intro, setIntro] = useState(false);
   const [recap, setRecap] = useState<Recap | null>(null);
   const [editing, setEditing] = useState<Txn | null>(null);
-  const [food, setFood] = useState<{ days: number | null; low: number; meals: number; cooks: boolean; budget: number | null; spent: number } | null>(null);
+  const [food, setFood] = useState<FoodState | null>(null);
   const [paydayOpen, setPaydayOpen] = useState(false);
   const [matchOpen, setMatchOpen] = useState(false);
   const [recapOpen, setRecapOpen] = useState(false);
+  const [explainOpen, setExplainOpen] = useState(false);
+  const [offlineAt, setOfflineAt] = useState<Date | null>(null);
+  const [waiting, setWaiting] = useState(0);
+  const [fresh, setFresh] = useState<FreshStart>(null);
+  const [celebrate, setCelebrate] = useState(true);
+  const [checkins, setCheckins] = useState(0);
+  const [made, setMade] = useState(0);
+  const [shopDay, setShopDayState] = useState<ShopDay>(null);
+  const [dismissed, setDismissed] = useState<Set<string>>(new Set());
+  const [whatsNew, setWhatsNew] = useState(false);
 
   const load = useCallback(async () => {
     setLang(await getGreetingLang());
-    const d = await loadMoney();
+    // Send any spends saved on the phone while offline, before loading.
+    const flushed = await flushPending();
+    if (flushed.error) setToast(flushed.error);
+
+    let d = await loadMoney();
     if (d.signedOut) {
-      router.replace('/onboarding/splash');
+      if (await getHadSession()) router.replace({ pathname: '/onboarding/signin', params: { expired: '1' } });
+      else router.replace('/onboarding/splash');
       return;
     }
-    if (d.errors.length) setToast(d.errors[0]);
+    // No signal: show the last numbers we had, with the time, instead of an empty screen.
+    if (d.errors.length && isNetworkError({ message: d.errors[0] })) {
+      const cached = await cachedHome<MoneyData>();
+      if (cached) {
+        d = { ...cached.data, errors: [] };
+        setOfflineAt(cached.at);
+      } else setToast("You're offline. Your numbers will show once you're connected.");
+    } else {
+      setOfflineAt(null);
+      if (d.errors.length) setToast(d.errors[0]);
+      else {
+        cacheHome(d);
+        setHadSession(true);
+      }
+    }
+    // Spends still waiting to sync count straight away.
+    const pending = await pendingTxns();
+    setWaiting(pending.length);
+    if (pending.length) {
+      d = {
+        ...d,
+        txns: [
+          ...pending.map(p => ({
+            id: p.localId,
+            category: String(p.row.category),
+            amount: Number(p.row.amount),
+            note: (p.row.note as string | null) ?? null,
+            date: String(p.row.date),
+          })),
+          ...d.txns,
+        ],
+      };
+    }
     setData(d);
-    // Food's main number, so Home shows both runways.
+
     const f = await loadFood();
-    if (f.errors.length && !d.errors.length) setToast(f.errors[0]);
+    if (f.errors.length && !d.errors.length && !isNetworkError({ message: f.errors[0] })) setToast(f.errors[0]);
     const stocked = f.pantry.filter(i => (i.portions_left ?? 0) > 0);
     setFood({
       days: stocked.length ? foodRunway(stocked, f.mealsPerDay).days : null,
@@ -98,17 +195,38 @@ export default function HomeScreen() {
         const x = itemDaysLeft(i, stocked, f.mealsPerDay);
         return x !== null && x <= 2;
       }).length,
-      meals: f.mealsPerDay,
       cooks: f.cooks,
       budget: f.foodBudget,
       spent: f.foodSpent,
     });
-    markCheckin();
+
+    await markCheckin();
+    const cycle = payCycle(d.profile?.payday, new Date(), {
+      cycleStart: d.profile?.cycle_start ?? null,
+      lateUntil: d.profile?.late_until ?? null,
+    });
+    setCheckins(await checkinsBetween(cycle.start, new Date()));
+    // A fresh start only lasts for the pay cycle it was made in.
+    const fs = await getFreshStart();
+    if (fs && fs.cycleStart !== isoDate(cycle.start)) {
+      await setFreshStart(null);
+      setFresh(null);
+    } else setFresh(fs);
+    setCelebrate(await getCelebrate());
+    setShopDayState(await getShopDay());
+    setWhatsNew(await whatsNewPending());
+    const keys = [semesterKey(new Date()), weekKey(new Date()), 'fresh-hint-' + isoDate(cycle.start)].filter(Boolean) as string[];
+    const gone = new Set<string>();
+    for (const k of keys) if (await isDismissed(k)) gone.add(k);
+    setDismissed(gone);
+
     if (d.profile?.allowance && (await shouldShowRecap(payCycle(d.profile.payday)))) {
       const r = await loadRecap(d.profile.payday, Number(d.profile.allowance));
       if (r.error) setToast(r.error);
       setRecap(r.recap);
+      if (r.recap && r.recap.kept >= 0) await recordPaydayMade(r.recap.from);
     } else setRecap(null);
+    setMade(await paydaysMade());
   }, [router]);
 
   useEffect(() => {
@@ -126,77 +244,259 @@ export default function HomeScreen() {
     if (version > 0) load();
   }, [version, load]);
 
+  const view = useMemo(() => (data ? summarise(data) : null), [data]);
+
+  // The Log sheet's toast says what's left after a spend; it needs today's number.
+  useEffect(() => {
+    if (view && view.allowance > 0) reportLeft(view.spokenFor > 0 ? view.free : Math.max(view.left, 0));
+    else reportLeft(null);
+  }, [view, reportLeft]);
+
+  // Keep phone reminders in step with the month (payday, the next payment, shop day). Off unless turned on in Me.
+  useEffect(() => {
+    if (!view || view.allowance <= 0) return;
+    const next = view.upcoming[0];
+    syncReminders({
+      payday: view.cycle.end,
+      shopDay,
+      nextDue: next ? { title: next.title, date: next.date } : null,
+    });
+  }, [view, shopDay]);
+
   const onRefresh = async () => {
     setRefreshing(true);
     await load();
     setRefreshing(false);
   };
 
-  const view = useMemo(() => (data ? summarise(data) : null), [data]);
+  const hideCard = async (key: string) => {
+    await dismiss(key);
+    setDismissed(prev => new Set(prev).add(key));
+  };
 
   if (loading || !data || !view) {
     return (
       <SafeAreaView style={[styles.safe, styles.center]}>
-        <ActivityIndicator color={colors.green} />
+        <ActivityIndicator color={colors.greenText} />
       </SafeAreaView>
     );
   }
 
   const { cycle } = view;
+  const now = new Date();
+  const todayIso = isoDate(now);
   const greeting = greet(lang);
   const name = data.profile?.name?.trim() || 'there';
   const { txns } = data;
+  const needsSetup = view.allowance <= 0;
   const paydayLine =
-    cycle.today === 1
+    cycle.today === 1 && cycle.daysToPayday > 1
       ? 'Payday today'
-      : cycle.daysToPayday === 1
+      : cycle.daysToPayday <= 1
         ? 'Payday tomorrow'
         : `Payday in ${cycle.daysToPayday} days`;
-  const needsSetup = view.allowance <= 0;
-  const topCats = view.byCategory.slice(0, 4);
-  const maxCat = topCats[0]?.[1] ?? 1;
-  // Even pace: what you'd have left if you'd spent the same every day.
-  // Even pace: by today you'd have spent this share of the month's money.
-  const elapsed = cycle.today / cycle.days;
-  const aheadBy = Math.round(view.allowance * elapsed - view.spent);
-  // Payday check: shown around payday, while an allowance is late, or if a late date has passed.
-  const todayIso = isoDate(new Date());
-  const lateSet = !!data?.profile?.late_until;
-  const lateActive = lateSet && (data?.profile?.late_until ?? '') >= todayIso;
-  // Until they confirm the money landed, ask in the first 3 days of a cycle (and the day before payday).
-  const startIso = data?.profile?.cycle_start ?? null;
-  const landedRecently = !!startIso && Date.now() - (parseLocal(startIso)?.getTime() ?? 0) < 6 * 86400000;
+
+  // One number. With upcoming payments it is what's available after them; otherwise simply what's left.
+  const hasUpcoming = view.spokenFor > 0;
+  const heroValue = hasUpcoming ? view.free : Math.max(view.left, 0);
+  const heroLabel = hasUpcoming ? 'Available until payday' : 'Money left until payday';
+
+  // Pace: measured from payday, or from a fresh start if they made one this cycle.
+  const freshDate = fresh ? parseLocal(fresh.date) : null;
+  const spentSinceFresh = freshDate
+    ? txns.filter(x => new Date(x.date) >= freshDate).reduce((s, x) => s + Number(x.amount), 0)
+    : 0;
+  const freshDaysIn = freshDate ? Math.max(1, Math.round((now.getTime() - freshDate.getTime()) / DAY_MS) + 1) : 0;
+  const freshSpan = freshDate ? Math.max(1, Math.round((cycle.end.getTime() - freshDate.getTime()) / DAY_MS)) : 0;
+  const base = fresh ? Math.max(fresh.left, 1) : view.allowance;
+  const spentForPace = fresh ? spentSinceFresh : view.spent;
+  const elapsed = fresh ? Math.min(1, freshDaysIn / freshSpan) : cycle.today / cycle.days;
+  const aheadBy = Math.round(base * elapsed - spentForPace);
+  const paceTone: Pace = aheadBy >= 0 ? 'good' : -aheadBy > base * 0.1 ? 'slow' : 'tight';
+
+  // Runway: how many days the money lasts at the pace so far (not a rand-per-day target).
+  const daysIn = fresh ? freshDaysIn : cycle.today;
+  const avgSpend = spentForPace / Math.max(daysIn, 1);
+  const moneyDays = avgSpend > 0 ? Math.floor(heroValue / avgSpend) : null;
+  const moneyLasts = moneyDays === null || moneyDays >= cycle.daysToCover;
+  const runOutDate = moneyDays !== null ? new Date(now.getTime() + moneyDays * DAY_MS) : null;
+  const shortBy = moneyDays !== null ? cycle.daysToCover - moneyDays : 0;
+  const cannotCover = view.left < view.spokenFor && view.spokenFor > 0;
+
+  // Your month so far: progress that only moves forward.
+  const noSpendDays = view.runway.slice(0, Math.max(cycle.today - 1, 0)).filter(x => x === null).length;
+
+  // Food gap: the bridge between the two runways.
+  const foodGap = food && food.cooks && food.days !== null ? cycle.daysToCover - food.days : null;
+
+  const tomorrow = isoDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
+  const dueTomorrow = view.upcoming.find(u => isoDate(u.date) === tomorrow);
+  const lateSet = !!data.profile?.late_until;
+  const lateActive = lateSet && (data.profile?.late_until ?? '') >= todayIso;
+  const startIso = data.profile?.cycle_start ?? null;
+  const landedRecently = !!startIso && Date.now() - (parseLocal(startIso)?.getTime() ?? 0) < 6 * DAY_MS;
   const nearPayday = (cycle.today <= 3 || cycle.daysToPayday <= 1) && !landedRecently;
-  // A plain plan: the week ahead early in the month, the rest of the month in the second half.
-  const weekday = new Date().getDay();
-  const secondHalf = cycle.today > cycle.days * 0.45 && cycle.daysToCover >= 3;
-  const foodShortDays = food && food.cooks && food.days !== null ? Math.max(0, cycle.daysToCover - food.days) : 0;
-  const shopping = Math.round((foodShortDays * (food?.meals ?? 3) * 13) / 10) * 10;
-  const planCard = secondHalf
-    ? {
+  const sem = semesterKey(now);
+  const wk = weekKey(now);
+  const freshHintKey = 'fresh-hint-' + isoDate(cycle.start);
+  const lastWeekSpent = txns
+    .filter(x => {
+      const d = new Date(x.date).getTime();
+      const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7)).getTime();
+      return d < monday && d >= monday - 7 * DAY_MS;
+    })
+    .reduce((s, x) => s + Number(x.amount), 0);
+  const keepForLastWeek = Math.round((heroValue * Math.min(7, cycle.daysToCover)) / Math.max(cycle.daysToCover, 1) / 10) * 10;
+
+  const startFresh = async () => {
+    const f = { date: todayIso, left: heroValue, cycleStart: isoDate(cycle.start) };
+    await setFreshStart(f);
+    setFresh(f);
+    setToast(cheer(celebrate, 'Fresh start. Your pace now counts from today.', 'Fresh start. Today is day one, and you have got this.'));
+  };
+
+  /** Pick the single most useful card. Order matters: urgent first, nice-to-know last. */
+  const pickCard = (): SmartCard | null => {
+    if (needsSetup) return null;
+    if (lateActive)
+      return {
+        key: 'late',
+        Icon: CalendarClock,
+        title: `Allowance late: planning until ${formatShortDate(data.profile?.late_until ?? '')}`,
+        body: 'Your plan, help and what to say are one tap away. Tell Outlast when it lands.',
+        onPress: () => setPaydayOpen(true),
+        action: { label: 'Open my plan', onPress: () => setPaydayOpen(true) },
+      };
+    if (nearPayday)
+      return {
+        key: 'payday',
+        Icon: CalendarClock,
+        title: paydayLine === 'Payday today' ? 'Payday today. Did your money land?' : `${paydayLine}. Did your money land?`,
+        body: 'Early, on time or late, Outlast re-plans your month around it.',
+        onPress: () => setPaydayOpen(true),
+        action: { label: 'Tell Outlast', onPress: () => setPaydayOpen(true) },
+      };
+    if (cannotCover)
+      return {
+        key: 'cover',
+        Icon: TriangleAlert,
+        tone: 'warn',
+        title: `Upcoming payments are ${formatRand(view.spokenFor - view.left)} more than what's left`,
+        body: 'Check what is due before payday. Moving a planned payment or settling with a friend later can close the gap.',
+        action: { label: "See what's due", onPress: () => router.push('/money') },
+      };
+    if (!moneyLasts && cycle.today >= 4 && shortBy >= 3 && runOutDate)
+      return {
+        key: 'short',
+        Icon: TriangleAlert,
+        tone: 'warn',
+        title: `Heads up: at this pace, money runs out around ${formatShortDate(isoDate(runOutDate))}`,
+        body: `That's ${shortBy} days before payday. Keep ${formatRand(keepForLastWeek)} aside for the last week and you still make it.`,
+        action: fresh ? { label: 'See my month', onPress: () => router.push('/calendar') } : { label: 'Start fresh from today', onPress: startFresh },
+      };
+    if (recap)
+      return {
+        key: 'recap',
+        Icon: PartyPopper,
+        tone: 'lime',
+        title: 'Payday recap',
+        body:
+          recap.kept >= 0
+            ? cheer(celebrate, `You made last month last, with ${formatRand(recap.kept)} to spare.`, `You did it. Last month lasted, with ${formatRand(recap.kept)} to spare.`)
+            : 'Last month in numbers, and one thing to try this month.',
+        onPress: () => setRecapOpen(true),
+        action: { label: 'See my month', onPress: () => setRecapOpen(true) },
+      };
+    if (whatsNew)
+      return {
+        key: 'new',
+        Icon: Sparkles,
+        title: "What's new",
+        body: 'Logging is 3 taps now, with Undo. Pay back, Save and Scan moved into the Log button. Category bars live on Money.',
+        action: {
+          label: 'Got it',
+          onPress: async () => {
+            await markWhatsNewSeen();
+            setWhatsNew(false);
+          },
+        },
+      };
+    if (paceTone === 'slow' && !fresh && !dismissed.has(freshHintKey))
+      return {
+        key: 'fresh',
+        Icon: RotateCcw,
+        title: 'Rough few days? Start fresh',
+        body: 'Count your pace from today instead of payday. Nothing you logged is deleted.',
+        action: { label: 'Start fresh', onPress: startFresh },
+        dismissKey: freshHintKey,
+      };
+    if (sem && !dismissed.has(sem))
+      return {
+        key: 'semester',
+        Icon: GraduationCap,
+        tone: 'lime',
+        title: 'New semester, fresh start',
+        body: 'Set your food money and plan for textbooks before the month gets going.',
+        action: { label: 'Set my month', onPress: () => router.push('/me') },
+        dismissKey: sem,
+      };
+    if (food && food.cooks && (food.low > 0 || (food.days !== null && food.days <= 2)))
+      return {
+        key: 'food',
+        Icon: ShoppingBasket,
+        title: food.days !== null && food.days <= 2 ? `Food covers ${food.days} more ${food.days === 1 ? 'day' : 'days'}` : `${food.low} food ${food.low === 1 ? 'item is' : 'items are'} running low`,
+        body: 'Your shopping list is ready, with what you have left after the shop.',
+        action: { label: 'Open my list', onPress: () => router.push('/grocery/shopping') },
+      };
+    if (dueTomorrow)
+      return {
+        key: 'due',
+        Icon: CalendarClock,
+        title: `${dueTomorrow.title}${dueTomorrow.amount ? ` (${formatRand(dueTomorrow.amount)})` : ''} is due tomorrow`,
+        body: "It's already set aside, so your available number won't drop.",
+        action: { label: 'See upcoming', onPress: () => router.push('/money') },
+      };
+    if (shopDay && shopDay.weekday === now.getDay() && food?.cooks)
+      return {
+        key: 'shop',
+        Icon: ShoppingBasket,
+        tone: 'lime',
+        title: 'Shop day',
+        body: 'You planned to shop today. Your list shows what you will have left after the trolley.',
+        action: { label: 'Open my list', onPress: () => router.push('/grocery/shopping') },
+      };
+    if (now.getDay() === 1 && !dismissed.has(wk))
+      return {
+        key: 'week',
+        Icon: Sparkles,
+        tone: 'lime',
+        title: 'New week, fresh start',
+        body: lastWeekSpent > 0 ? `Last week you spent ${formatRand(lastWeekSpent)}. This week is a clean page.` : 'A clean page. Log as you go and watch the bar.',
+        dismissKey: wk,
+      };
+    if (cycle.today > cycle.days * 0.45 && cycle.daysToCover >= 3)
+      return {
+        key: 'plan',
+        Icon: Wallet,
         title: `The last ${cycle.daysToCover} days`,
-        body: `${formatRand(view.free)} for ${cycle.daysToCover} days is about ${formatRand(view.safeToday)} a day.${
-          food && food.cooks && food.days !== null
-            ? shopping > 0
-              ? ` Your food covers ${food.days} of them; about ${formatRand(shopping)} of shopping covers the rest.`
-              : ' Your food covers it. Keep going.'
-            : ''
+        body: `${formatRand(heroValue)} has to cover them. Keep ${formatRand(keepForLastWeek)} for the last week.${
+          foodGap !== null ? (foodGap > 0 ? ` Food covers ${food?.days} of the days, so plan one shop.` : ' Your food covers it.') : ''
         }`,
-      }
-    : weekday === 1 || weekday === 2
-      ? { title: 'This week', body: `About ${formatRand(view.safeToday * 7)} to spend over the next 7 days. A fresh week, a fresh start.` }
-      : null;
-  // The status word follows the bar, so the two never disagree.
-  const paceTone: Pace = aheadBy >= 0 ? 'good' : -aheadBy > view.allowance * 0.1 ? 'slow' : 'tight';
-  const goal = view.upcoming.find(u => u.kind === 'task' && u.type === 'save');
-  const upcoming = view.upcoming.filter(u => u !== goal).slice(0, 3);
+      };
+    return null;
+  };
+  const card = pickCard();
+
+  const heroA11y = `${heroLabel}, ${formatRand(heroValue)}. ${
+    hasUpcoming ? `${formatRand(Math.max(view.left, 0))} left, ${formatRand(view.spokenFor)} set aside for upcoming payments. ` : ''
+  }${aheadBy >= 0 ? `${formatRand(aheadBy)} ahead of plan.` : 'Behind plan.'} ${paydayLine}.`;
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.green} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.greenText} />}
       >
         <View style={styles.top}>
           <Wordmark height={26} />
@@ -210,210 +510,276 @@ export default function HomeScreen() {
           {needsSetup ? null : <Pill label={PACE_LABEL[paceTone]} tone={paceTone} />}
         </View>
 
+        {offlineAt || waiting > 0 ? (
+          <View style={styles.statusRow} accessibilityRole="text">
+            <CloudOff size={14} color={colors.textMedium} />
+            <Text style={styles.statusText}>
+              {offlineAt
+                ? `Offline. Showing your numbers from ${offlineAt.toLocaleTimeString('en-ZA', { hour: '2-digit', minute: '2-digit' })}.`
+                : ''}
+              {waiting > 0 ? `${offlineAt ? ' ' : ''}${waiting} ${waiting === 1 ? 'spend' : 'spends'} waiting to sync.` : ''}
+            </Text>
+          </View>
+        ) : null}
+
         {needsSetup ? (
           <Card style={{ marginTop: space.md }}>
             <Text style={styles.cardTitle}>Set up your month</Text>
-            <Text style={[styles.body, { marginTop: 4 }]}>Add your allowance and payday to see how far your money goes.</Text>
+            <Text style={[styles.body, { marginTop: 4 }]}>Add your allowance and payday. It takes 20 seconds, and Home comes alive.</Text>
             <Button label="Set up my month" link style={{ marginTop: space.md }} onPress={() => router.push('/me')} />
           </Card>
         ) : (
-          <View style={styles.numberBlock}>
-            <Text style={styles.body}>Money left until payday</Text>
-            <Amount value={Math.max(view.left, 0)} size="hero" />
-            {view.spokenFor > 0 ? (
-              <Text style={styles.daily}>
-                <Text style={styles.dailyStrong}>{formatRand(view.free)}</Text> available after upcoming payments
+          <View style={styles.numberBlock} accessible accessibilityLabel={heroA11y}>
+            <Text style={styles.body}>{heroLabel}</Text>
+            <Amount value={heroValue} size="hero" />
+            <Pressable
+              onPress={() => setExplainOpen(true)}
+              accessibilityRole="button"
+              accessibilityLabel="How this number works"
+              style={styles.explainRow}
+              hitSlop={6}
+            >
+              <Text style={styles.explainText}>
+                {hasUpcoming
+                  ? `${formatRand(Math.max(view.left, 0))} left, ${formatRand(view.spokenFor)} set aside`
+                  : view.left < 0
+                    ? `${formatRand(-view.left)} over this month`
+                    : 'Nothing set aside for upcoming payments'}
               </Text>
-            ) : null}
-            <Text style={styles.daily}>
-              That's about <Text style={styles.dailyStrong}>{formatRand(view.safeToday)} a day</Text>
-            </Text>
+              <Info size={15} color={colors.textMedium} />
+            </Pressable>
             <View style={{ marginTop: space.md }}>
               <PaceBar
-                spent={view.allowance ? view.spent / view.allowance : 0}
+                spent={base ? spentForPace / base : 0}
                 elapsed={elapsed}
-                dayLabel={`Day ${cycle.today} of ${cycle.days}`}
+                dayLabel={fresh ? `Fresh start ${formatShortDate(fresh.date)}` : `Day ${cycle.today} of ${cycle.days}`}
                 aheadBy={aheadBy}
-                plan={`${formatRand(view.safeToday)} a day gets you to payday`}
+                plan={paceTone === 'slow' ? 'Spend a little less this week' : 'Ease off a little'}
                 note={paydayLine}
-                onPress={() => router.push({ pathname: '/calendar', params: { day: isoDate(new Date()) } })}
+                onPress={() => router.push({ pathname: '/calendar', params: { day: todayIso } })}
               />
+              {cycle.daysToPayday <= 7 && cycle.daysToPayday >= 1 ? (
+                <View style={styles.countdown} accessibilityLabel={`${cycle.daysToPayday} days to payday`}>
+                  {Array.from({ length: 7 }, (_, i) => (
+                    <View key={i} style={[styles.countDot, i >= 7 - cycle.daysToPayday ? styles.countDotLeft : styles.countDotDone]} />
+                  ))}
+                  <Text style={styles.countText}>{cheer(celebrate, 'Almost there', 'Nearly payday. Finish strong')}</Text>
+                </View>
+              ) : null}
             </View>
-            {view.left < 0 ? (
-              <Text style={[styles.body, { marginTop: space.xs }]}>{formatRand(-view.left)} over this month</Text>
-            ) : null}
-            <Text style={styles.matchLink} onPress={() => setMatchOpen(true)} accessibilityRole="button">
-              Balance not right? <Text style={styles.matchStrong}>Match your bank</Text>
-            </Text>
           </View>
         )}
 
-        {!needsSetup && (lateSet || nearPayday) ? (
-          <Card style={{ marginTop: space.md }} onPress={() => setPaydayOpen(true)} accessibilityLabel="Payday check">
-            <Text style={styles.cardTitle}>
-              {lateActive ? `Allowance late: planning until ${formatShortDate(data?.profile?.late_until ?? '')}` : paydayLine === 'Payday today' ? 'Payday today. Did your money land?' : `${paydayLine}. Did your money land?`}
-            </Text>
-            <Text style={[styles.body, { marginTop: 2 }]}>
-              {lateActive ? 'Tap for your plan, help, or to say it arrived.' : 'Tap when it arrives, or if it is late. Outlast re-plans either way.'}
-            </Text>
-          </Card>
-        ) : null}
-
-        {!needsSetup && planCard ? (
-          <Card style={{ marginTop: space.md }}>
-            <Text style={styles.cardTitle}>{planCard.title}</Text>
-            <Text style={[styles.body, { marginTop: 2 }]}>{planCard.body}</Text>
-          </Card>
-        ) : null}
-
-        {recap ? (
-          <Card
-            style={{ marginTop: space.lg }}
-            onPress={() => setRecapOpen(true)}
-            accessibilityLabel="Open your payday recap"
-          >
-            <View style={styles.recapRow}>
-              <IconTile Icon={PartyPopper} tone="lime" size={40} />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.recapTitle}>Payday recap</Text>
-                <Text style={styles.body}>
-                  {recap.kept >= 0
-                    ? `You made last month last, with ${formatRand(recap.kept)} to spare.`
-                    : 'Last month in numbers, and what to change.'}
-                </Text>
-              </View>
-            </View>
-          </Card>
-        ) : null}
-
-        <View style={styles.actions}>
-          <QuickActionRow>
-            <QuickAction label="Log" Icon={Plus} tone="lime" onPress={() => openLog()} />
-            <QuickAction label="Pay back" Icon={HandCoins} tone="transport" onPress={() => router.push('/money')} />
-            <QuickAction label="Save" Icon={PiggyBank} tone="social" onPress={() => router.push('/tasks')} />
-            <QuickAction
-              label="Data"
-              Icon={Smartphone}
-              tone="data"
-              onPress={() => openLog({ category: 'Data' })}
-              accessibilityHint="Log a data or airtime purchase"
-            />
-          </QuickActionRow>
-        </View>
-
-        {food && food.cooks ? (
-          <Card padding="none" style={{ marginTop: space.lg }}>
-            <ListRow
-              title={food.days === null ? 'Food: time to stock up' : `Food covers about ${food.days} ${food.days === 1 ? 'day' : 'days'}`}
-              subtitle={
-                food.budget
-                  ? `${formatRand(Math.max(food.budget - food.spent, 0))} of ${formatRand(food.budget)} food money left${food.low ? `, ${food.low} running low` : ''}`
-                  : food.low
-                    ? `${food.low} running low`
-                    : food.days === null
-                      ? 'Add what you have to see how long it lasts'
-                      : 'Pantry and meal ideas'
-              }
-              Icon={Salad}
-              onPress={() => router.push('/food')}
-            />
-          </Card>
-        ) : null}
-
-        <Card style={{ marginTop: space.lg }}>
-          <View style={styles.cardHead}>
-            <Text style={styles.cardTitle} accessibilityRole="header">
-              This month
-            </Text>
-            <Text style={styles.muted}>{formatRand(view.spent)} spent</Text>
-          </View>
-          {topCats.length === 0 ? (
-            <Text style={[styles.body, { marginTop: space.xs }]}>Nothing logged since payday. Tap + to log your first spend.</Text>
-          ) : (
-            topCats.map(([key, value]) => (
-              <View key={key} style={styles.barRow}>
-                <Text style={styles.barLabel} numberOfLines={1}>
-                  {categoryByKey(key).label}
-                </Text>
-                <View style={{ flex: 1 }}>
-                  <Bar value={value} max={maxCat} color={cats[key].solid} height={10} />
+        {card ? (
+          <Card style={{ marginTop: space.lg }} onPress={card.onPress} accessibilityLabel={card.title}>
+            <View style={styles.cardRow}>
+              {card.tone === 'warn' ? (
+                <View style={styles.warnIcon}>
+                  <card.Icon size={22} color={colors.warn} />
                 </View>
-                <Amount value={value} size="sm" style={styles.barAmount} />
-              </View>
-            ))
-          )}
-        </Card>
-
-        {goal ? (
-          <Card style={{ marginTop: space.sm }} onPress={() => router.push('/tasks')} accessibilityLabel={`Saving goal: ${goal.title}`}>
-            <View style={styles.recapRow}>
-              <IconTile Icon={Gift} tone="personal" size={40} />
+              ) : (
+                <IconTile Icon={card.Icon} tone="lime" fill={card.tone === 'lime' ? 'solid' : 'soft'} size={40} />
+              )}
               <View style={{ flex: 1 }}>
-                <Text style={styles.recapTitle} numberOfLines={1}>
-                  {goal.title}
-                </Text>
-                <Text style={styles.small}>Save by {formatShortDate(isoDate(goal.date))}</Text>
+                <Text style={styles.cardHeadline}>{card.title}</Text>
+                <Text style={[styles.body, { marginTop: 2 }]}>{card.body}</Text>
+                {card.action || card.dismissKey ? (
+                  <View style={styles.cardActions}>
+                    {card.action ? <Button label={card.action.label} size="sm" variant="secondary" onPress={card.action.onPress} /> : null}
+                    {card.dismissKey ? (
+                      <Button label="Not now" size="sm" variant="ghost" onPress={() => hideCard(card.dismissKey as string)} />
+                    ) : null}
+                  </View>
+                ) : null}
               </View>
-              {goal.amount ? <Amount value={goal.amount} size="md" /> : null}
             </View>
           </Card>
         ) : null}
 
-        <SectionHeader title="Upcoming" action={{ label: 'See all', onPress: () => router.push('/money') }} />
-        {upcoming.length === 0 ? (
+        {!needsSetup ? (
+          <>
+            <View style={styles.pair}>
+              <Card style={styles.pairTile} onPress={() => router.push('/money')} accessibilityLabel="Money runway">
+                <View style={styles.pairHead}>
+                  <IconTile Icon={Wallet} tone="lime" size={28} />
+                  <Text style={styles.pairLabel}>Money</Text>
+                </View>
+                <Text style={styles.pairBig}>
+                  {moneyLasts ? 'Lasts to payday' : `About ${moneyDays} ${moneyDays === 1 ? 'day' : 'days'}`}
+                </Text>
+                <Text style={styles.small}>{moneyLasts ? 'at your pace so far' : `at this pace, payday is in ${cycle.daysToPayday}`}</Text>
+                <View style={{ marginTop: space.xs }}>
+                  <Bar
+                    value={moneyLasts ? 1 : Math.max(0, moneyDays ?? 0)}
+                    max={moneyLasts ? 1 : cycle.daysToCover}
+                    color={colors.green}
+                    height={6}
+                  />
+                </View>
+              </Card>
+              <Card style={styles.pairTile} onPress={() => router.push('/food')} accessibilityLabel="Food runway">
+                <View style={styles.pairHead}>
+                  <IconTile Icon={Salad} tone="lime" size={28} />
+                  <Text style={styles.pairLabel}>Food</Text>
+                </View>
+                <Text style={styles.pairBig}>
+                  {!food || !food.cooks
+                    ? 'Meals from res'
+                    : food.days === null
+                      ? 'Add your cupboard'
+                      : `Covers ${food.days} ${food.days === 1 ? 'day' : 'days'}`}
+                </Text>
+                <Text style={styles.small}>
+                  {food && food.cooks && food.budget
+                    ? `${formatRand(Math.max(food.budget - food.spent, 0))} of ${formatRand(food.budget)} food money left`
+                    : food && !food.cooks
+                      ? 'Snacks and extras only'
+                      : food?.days === null
+                        ? 'See how long it lasts'
+                        : 'from your pantry'}
+                </Text>
+                {food && food.cooks && food.days !== null ? (
+                  <View style={{ marginTop: space.xs }}>
+                    <Bar value={Math.min(food.days, cycle.daysToCover)} max={cycle.daysToCover} color={colors.green} height={6} />
+                  </View>
+                ) : null}
+              </Card>
+            </View>
+            {foodGap !== null && foodGap > 0 ? (
+              <Pressable onPress={() => router.push('/grocery/shopping')} accessibilityRole="button" style={styles.gapRow}>
+                <Text style={styles.gapText}>
+                  Food runs out {foodGap} {foodGap === 1 ? 'day' : 'days'} before payday. <Text style={styles.link}>Plan a shop</Text>
+                </Text>
+              </Pressable>
+            ) : food && food.cooks && food.days === null ? (
+              <Pressable onPress={() => router.push('/food')} accessibilityRole="button" style={styles.gapRow}>
+                <Text style={styles.gapText}>
+                  Tap what's in your cupboard and Outlast counts the days. <Text style={styles.link}>Add food</Text>
+                </Text>
+              </Pressable>
+            ) : null}
+
+            <SectionHeader title="Your month so far" />
+            <View style={styles.stats}>
+              <View style={styles.stat}>
+                <Text style={styles.statNum}>
+                  {checkins}
+                  <Text style={styles.statOf}> of {cycle.today}</Text>
+                </Text>
+                <Text style={styles.small}>days checked in</Text>
+              </View>
+              <View style={styles.stat}>
+                <Text style={styles.statNum}>{noSpendDays}</Text>
+                <Text style={styles.small}>no-spend {noSpendDays === 1 ? 'day' : 'days'}</Text>
+              </View>
+              <View style={styles.stat}>
+                <Text style={styles.statNum}>{made}</Text>
+                <Text style={styles.small}>{made === 1 ? 'payday made' : 'paydays made'}</Text>
+              </View>
+            </View>
+            <Text style={styles.statNote}>
+              {aheadBy >= 0
+                ? cheer(celebrate, 'Ahead of plan. Keep it going.', `${formatRand(aheadBy)} ahead. You are making this month last.`)
+                : 'Every day you check in counts. Nothing resets.'}
+            </Text>
+          </>
+        ) : null}
+
+        <SectionHeader title="Recent" action={txns.length ? { label: 'See all', onPress: () => router.push('/calendar') } : undefined} />
+        {txns.length === 0 ? (
           <Card>
-            <Text style={styles.body}>Plan a payment or a saving goal. It comes off your available money before it's due.</Text>
-            <Button label="Plan something" size="md" variant="secondary" icon={Plus} style={{ marginTop: space.md }} onPress={() => router.push('/tasks')} />
+            <Text style={styles.body}>Nothing logged since payday. Tap Log, type the amount, tap a category. Three taps.</Text>
+            <Button label="Log a spend" size="md" variant="secondary" icon={Plus} style={{ marginTop: space.md }} onPress={() => openLog()} />
           </Card>
         ) : (
-          <Card padding="none">
-            {upcoming.map((u, i, arr) => {
-              const look = lookFor(u);
-              return (
-                <ListRow
-                  key={`${u.kind}-${u.id}`}
-                  title={u.title}
-                  subtitle={`${look.verb} ${formatShortDate(isoDate(u.date))}`}
-                  Icon={look.Icon}
-                  tone={look.tone}
-                  amount={u.amount || undefined}
-                  onPress={() => router.push(u.kind === 'order' ? '/money' : '/tasks')}
-                  divider={i < arr.length - 1}
-                />
-              );
-            })}
-          </Card>
-        )}
-
-        {txns.length > 0 ? (
           <>
-            <SectionHeader title="Recent" />
             <Text style={styles.hint}>Logged something wrong? Tap it to fix it.</Text>
             <Card padding="none">
-              {txns.slice(0, 5).map((x, i, arr) => {
+              {txns.slice(0, 3).map((x, i, arr) => {
                 const c = categoryFor(x.category);
+                const pending = x.id.startsWith('pending-');
                 return (
                   <ListRow
                     key={x.id}
                     title={x.note || c.label}
-                    subtitle={`${c.label} · ${formatShortDate(x.date)}`}
+                    subtitle={`${c.label} · ${pending ? 'waiting to sync' : formatShortDate(x.date)}`}
                     Icon={c.Icon}
                     tone={c.key}
                     amount={Number(x.amount)}
-                    onPress={() => setEditing(x)}
-                    accessibilityHint="Fix or delete this spend"
+                    onPress={pending ? undefined : () => setEditing(x)}
+                    accessibilityHint={pending ? undefined : 'Fix or delete this spend'}
                     divider={i < arr.length - 1}
                   />
                 );
               })}
             </Card>
           </>
-        ) : null}
+        )}
       </ScrollView>
+
+      <Sheet
+        visible={explainOpen}
+        onClose={() => setExplainOpen(false)}
+        title="How this number works"
+        footer={
+          <View style={{ gap: space.xs }}>
+            <Button
+              label="Balance not right? Match your bank"
+              variant="secondary"
+              block
+              onPress={() => {
+                setExplainOpen(false);
+                setTimeout(() => setMatchOpen(true), 320);
+              }}
+            />
+            <Button
+              label="See upcoming payments"
+              variant="ghost"
+              block
+              onPress={() => {
+                setExplainOpen(false);
+                router.push('/money');
+              }}
+            />
+          </View>
+        }
+      >
+        <View style={styles.sumRow}>
+          <Text style={styles.body}>Allowance{view.extra > 0 ? ' and money in' : ''}</Text>
+          <Amount value={view.allowance} size="md" />
+        </View>
+        <View style={styles.sumRow}>
+          <Text style={styles.body}>Spent since payday</Text>
+          <Amount value={-view.spent} size="md" />
+        </View>
+        <View style={[styles.sumRow, styles.sumLine]}>
+          <Text style={styles.sumStrong}>Money left</Text>
+          <Amount value={view.left} size="md" />
+        </View>
+        <View style={styles.sumRow}>
+          <Text style={styles.body}>Debts you owe</Text>
+          <Amount value={-view.owe} size="md" />
+        </View>
+        <View style={styles.sumRow}>
+          <Text style={styles.body}>Debit orders before payday</Text>
+          <Amount value={-view.ordersDue} size="md" />
+        </View>
+        <View style={styles.sumRow}>
+          <Text style={styles.body}>Payments you planned</Text>
+          <Amount value={-view.tasksDue} size="md" />
+        </View>
+        <View style={[styles.sumRow, styles.sumLine]}>
+          <Text style={styles.sumStrong}>Available until payday</Text>
+          <Amount value={view.free} size="md" tone="positive" />
+        </View>
+        <Text style={[styles.body, { marginTop: space.md }]}>
+          The same sum runs on Home, Money and Shop mode, so the number is the same wherever you see it.
+        </Text>
+      </Sheet>
 
       <PaydaySheet
         visible={paydayOpen}
-        lateUntil={lateActive && data?.profile?.late_until ? parseLocal(data.profile.late_until) : null}
+        lateUntil={lateActive && data.profile?.late_until ? parseLocal(data.profile.late_until) : null}
         left={view.free}
         foodDays={food && food.cooks ? food.days : null}
         onClose={() => setPaydayOpen(false)}
@@ -437,9 +803,19 @@ export default function HomeScreen() {
       <EditTxnSheet
         txn={editing}
         onClose={() => setEditing(null)}
-        onDone={msg => {
+        onDone={(msg, undo) => {
           setEditing(null);
           setToast(msg);
+          setToastUndo(
+            undo
+              ? () => async () => {
+                  const err = await undo();
+                  setToast(err ?? 'Brought it back.');
+                  setToastUndo(null);
+                  load();
+                }
+              : null,
+          );
           load();
         }}
       />
@@ -463,9 +839,9 @@ export default function HomeScreen() {
         }
       >
         {[
-          { Icon: Wallet, title: 'What you can spend', body: 'Money left, minus upcoming payments, shared over the days to payday.' },
-          { Icon: ChartNoAxesColumn, title: 'The month bar', body: 'The line is today. The green is what you have spent. Stay behind the line and you make it.' },
-          { Icon: Plus, title: 'Tap + when you spend', body: 'Two taps to log it. Your number updates straight away.' },
+          { Icon: Wallet, title: 'Available until payday', body: 'Money left, minus what is already promised to debit orders, debts and plans.' },
+          { Icon: ChartNoAxesColumn, title: 'The month bar', body: 'The line is today. The lime is what you have spent. Stay behind the line and you make it.' },
+          { Icon: Plus, title: 'Log in three taps', body: 'Tap Log, type the amount, tap a category. Slipped? Tap Undo.' },
         ].map(step => (
           <View key={step.title} style={styles.introRow}>
             <IconTile Icon={step.Icon} tone="lime" size={44} />
@@ -486,7 +862,6 @@ export default function HomeScreen() {
             <View style={{ gap: space.xs }}>
               <Button
                 label="Share my month"
-                icon={Share2}
                 variant="secondary"
                 block
                 onPress={() =>
@@ -498,7 +873,7 @@ export default function HomeScreen() {
                 }
               />
               <Button
-                label="Start this month"
+                label="Start this month fresh"
                 block
                 onPress={() => {
                   setRecapOpen(false);
@@ -515,22 +890,24 @@ export default function HomeScreen() {
             <Text style={styles.body}>
               {formatShortDate(isoDate(recap.from))} to {formatShortDate(isoDate(recap.to))}
             </Text>
-            <View style={styles.recapStats}>
+            <View style={styles.stats}>
               <View style={styles.stat}>
-                <Text style={styles.muted}>Spent</Text>
+                <Text style={styles.small}>Spent</Text>
                 <Amount value={recap.spent} size="md" />
               </View>
               <View style={styles.stat}>
-                <Text style={styles.muted}>{recap.kept >= 0 ? 'To spare' : 'Over'}</Text>
+                <Text style={styles.small}>{recap.kept >= 0 ? 'To spare' : 'Over'}</Text>
                 <Amount value={Math.abs(recap.kept)} size="md" tone={recap.kept >= 0 ? 'positive' : 'default'} />
               </View>
               <View style={styles.stat}>
-                <Text style={styles.muted}>No-spend days</Text>
+                <Text style={styles.small}>No-spend days</Text>
                 <Text style={styles.statNum}>{recap.noSpendDays}</Text>
               </View>
             </View>
             <Text style={[styles.body, { marginTop: space.sm }]}>
-              {recap.kept >= 0 ? 'You made it to payday. ' : 'A tight one, and you got through it. '}
+              {recap.kept >= 0
+                ? cheer(celebrate, 'You made it to payday. ', 'You made it to payday. That is a real win. ')
+                : 'A tight one, and you got through it. This is a fresh start. '}
               {recap.checkins > 0 ? `You checked in on ${recap.checkins} of ${recap.days} days.` : ''}
             </Text>
             <Text style={[styles.recapTitle, { marginTop: space.md }]}>Where it went</Text>
@@ -538,7 +915,7 @@ export default function HomeScreen() {
               <View key={key} style={styles.barRow}>
                 <Text style={styles.barLabel}>{categoryByKey(key).label}</Text>
                 <View style={{ flex: 1 }}>
-                  <Bar value={value} max={recap.top[0][1]} color={cats[key].solid} />
+                  <Bar value={value} max={recap.top[0][1]} color={colors.green} />
                 </View>
                 <Amount value={value} size="sm" style={styles.barAmount} />
               </View>
@@ -546,7 +923,15 @@ export default function HomeScreen() {
           </>
         ) : null}
       </Sheet>
-      <Snackbar message={toast} onDismiss={() => setToast(null)} bottom={110} />
+      <Snackbar
+        message={toast}
+        onDismiss={() => {
+          setToast(null);
+          setToastUndo(null);
+        }}
+        bottom={110}
+        action={toastUndo ? { label: 'Undo', onPress: toastUndo } : null}
+      />
     </SafeAreaView>
   );
 }
@@ -559,26 +944,44 @@ function createStyles(colors: ThemeColors) {
     top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: space.xs },
     greetRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm, marginTop: space.md },
     greeting: { ...t.h2, color: colors.textDark, flexShrink: 1 },
+    statusRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: space.xs },
+    statusText: { ...t.caption, color: colors.textMedium, flex: 1 },
     numberBlock: { marginTop: space.md },
-    matchLink: { ...t.caption, color: colors.textMedium, marginTop: space.sm, paddingVertical: 6 },
-    matchStrong: { ...t.caption, color: colors.textDark, textDecorationLine: 'underline' },
-    hint: { ...t.caption, color: colors.textMedium, marginTop: -4, marginBottom: space.xs },
-    daily: { ...t.body, color: colors.textMedium, marginTop: 2 },
-    dailyStrong: { fontFamily: t.h3.fontFamily, color: colors.textDark },
-    actions: { marginTop: space.lg },
-    cardHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: space.xxs },
+    explainRow: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, alignSelf: 'flex-start', maxWidth: '100%' },
+    explainText: { ...t.body, color: colors.textMedium, flexShrink: 1 },
+    countdown: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: space.xs },
+    countDot: { width: 10, height: 10, borderRadius: 5 },
+    countDotDone: { backgroundColor: colors.green, borderWidth: 1, borderColor: colors.greenText },
+    countDotLeft: { borderWidth: 1.5, borderColor: colors.inputLine },
+    countText: { ...t.caption, color: colors.textMedium, marginLeft: 4 },
+    cardRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 14 },
+    warnIcon: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+    cardHeadline: { ...t.h3, color: colors.textDark },
+    cardActions: { flexDirection: 'row', alignItems: 'center', gap: space.xs, marginTop: space.sm, flexWrap: 'wrap' },
+    pair: { flexDirection: 'row', gap: space.sm, marginTop: space.lg },
+    pairTile: { flex: 1 },
+    pairHead: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: space.xs },
+    pairLabel: { ...t.label, color: colors.textMedium },
+    pairBig: { ...t.h3, color: colors.textDark },
+    gapRow: { minHeight: 44, justifyContent: 'center', marginTop: space.xs },
+    gapText: { ...t.body, color: colors.textMedium },
+    link: { color: colors.textDark, textDecorationLine: 'underline', fontFamily: t.bodyStrong.fontFamily },
+    stats: { flexDirection: 'row', gap: space.sm, marginTop: space.xs },
+    stat: { flex: 1, backgroundColor: colors.card, borderRadius: 20, borderWidth: 1, borderColor: colors.border, padding: space.sm },
+    statNum: { ...t.h2, color: colors.textDark },
+    statOf: { ...t.caption, color: colors.textMedium },
+    statNote: { ...t.caption, color: colors.textMedium, marginTop: space.xs },
     cardTitle: { ...t.h2, color: colors.textDark },
     body: { ...t.body, color: colors.textMedium },
     small: { ...t.caption, color: colors.textMedium, marginTop: 2 },
-    muted: { ...t.label, fontFamily: t.body.fontFamily, color: colors.textMedium },
+    hint: { ...t.caption, color: colors.textMedium, marginTop: -4, marginBottom: space.xs },
+    sumRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 6 },
+    sumLine: { borderTopWidth: 1, borderTopColor: colors.hairline, marginTop: 4, paddingTop: 10 },
+    sumStrong: { ...t.bodyStrong, color: colors.textDark },
     barRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: 8 },
     barLabel: { ...t.body, color: colors.textDark, width: 96 },
     barAmount: { width: 60, textAlign: 'right' },
-    recapRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
     recapTitle: { ...t.h3, color: colors.textDark },
     introRow: { flexDirection: 'row', gap: space.sm, alignItems: 'flex-start', marginBottom: space.md },
-    recapStats: { flexDirection: 'row', gap: space.sm, marginTop: space.sm },
-    stat: { flex: 1, backgroundColor: colors.card, borderRadius: 14, borderWidth: 1, borderColor: colors.border, padding: space.sm },
-    statNum: { ...t.h2, color: colors.textDark },
   });
 }
