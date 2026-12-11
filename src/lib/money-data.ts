@@ -1,6 +1,6 @@
 import type { CategoryKey } from '../theme/colors';
 import { categoryFor } from './categories';
-import { Cycle, dayInCycle, isoDate, pace, Pace, payCycle } from './cycle';
+import { Cycle, dayInCycle, flexCycle, isoDate, pace, Pace, payCycle } from './cycle';
 import { DebitOrder, isMissingTable, MOCK_DEBIT_ORDERS, nextDueInCycle } from './debit-orders';
 import { DEV_MOCK } from './dev';
 import { supabase } from './supabase';
@@ -18,10 +18,24 @@ export type Profile = {
   late_until?: string | null;
   food_budget?: number | null;
   cooks?: boolean | null;
+  /** 'payday' (money on a set day each month) or 'flexible' (no payday: irregular or no income right now). */
+  income_type?: 'payday' | 'flexible' | null;
+  /** Flexible only: the date the money has to last until. Optional. */
+  last_until?: string | null;
 };
 
-/** The pay cycle for a profile, with "money arrived" and "allowance late" applied. */
-export function cycleFor(p: Profile | null | undefined, now = new Date()) {
+/** Flexible: no payday. Here "allowance" holds the money they had when they last set it (on cycle_start). */
+export const isFlexible = (p: Profile | null | undefined) => p?.income_type === 'flexible';
+
+/** Has the person told Outlast about their money yet? A flexible balance of R0 counts: some people have nothing right now. */
+export function needsMoneySetup(p: Profile | null | undefined) {
+  if (!p || p.allowance === null || p.allowance === undefined) return true;
+  return !isFlexible(p) && Number(p.allowance) <= 0;
+}
+
+/** The period for a profile: payday to payday (with money arrived / money late), or the flexible period. */
+export function cycleFor(p: Profile | null | undefined, now = new Date()): Cycle {
+  if (isFlexible(p)) return flexCycle(p?.cycle_start, p?.last_until, now);
   return payCycle(p?.payday, now, { cycleStart: p?.cycle_start, lateUntil: p?.late_until });
 }
 export type Txn = { id: string; category: string; amount: number; note: string | null; date: string };
@@ -76,7 +90,11 @@ function mock(): MoneyData {
   }
   const inDays = (n: number) => isoDate(new Date(Date.now() + n * 86400000));
   return {
-    profile: { name: 'Sipho', allowance: 1500, payday: 1 },
+    // Dev only: localStorage outlast_mock_flex=1 previews the no-payday version.
+    profile:
+      typeof localStorage !== 'undefined' && localStorage.getItem('outlast_mock_flex') === '1'
+        ? { name: 'Sipho', allowance: 1500, payday: null, income_type: 'flexible', cycle_start: isoDate(cycle.start), last_until: null }
+        : { name: 'Sipho', allowance: 1500, payday: 1 },
     txns: txns.reverse(),
     income: [],
     tasks: [
@@ -100,11 +118,19 @@ function mock(): MoneyData {
 export async function loadProfile(userId: string): Promise<{ profile: Profile } | { error: string }> {
   const full = await supabase
     .from('profiles')
-    .select('name, allowance, payday, cycle_start, late_until, food_budget, cooks')
+    .select('name, allowance, payday, cycle_start, late_until, food_budget, cooks, income_type, last_until')
     .eq('id', userId)
     .single();
   if (!full.error) return { profile: full.data as Profile };
   if (!isMissingTable(full.error)) return { error: full.error.message };
+  // Before the flexible-income migration.
+  const mid = await supabase
+    .from('profiles')
+    .select('name, allowance, payday, cycle_start, late_until, food_budget, cooks')
+    .eq('id', userId)
+    .single();
+  if (!mid.error) return { profile: mid.data as Profile };
+  if (!isMissingTable(mid.error)) return { error: mid.error.message };
   const basic = await supabase.from('profiles').select('name, allowance, payday').eq('id', userId).single();
   if (basic.error) return { error: basic.error.message };
   return { profile: basic.data as Profile };

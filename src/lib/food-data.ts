@@ -1,5 +1,5 @@
 import { categoryFor } from './categories';
-import { payCycle } from './cycle';
+import { cycleFor, Profile } from './money-data';
 import { isMissingTable } from './debit-orders';
 import { DEV_MOCK } from './dev';
 import { FoodCategory, MealIdea, MOCK_MEALS, MOCK_PANTRY, PantryItem, suggestPortions } from './grocery';
@@ -77,14 +77,16 @@ export async function loadFood(): Promise<FoodData> {
   // Newest columns first (month_rescue), then older fallbacks if a migration hasn't run yet.
   let prof = await supabase
     .from('profiles')
-    .select('payday, meals_per_day, cycle_start, late_until, cooks, food_budget')
+    .select('payday, meals_per_day, cycle_start, late_until, cooks, food_budget, income_type, last_until')
     .eq('id', user.id)
     .single();
+  if (isMissingTable(prof.error))
+    prof = await supabase.from('profiles').select('payday, meals_per_day, cycle_start, late_until, cooks, food_budget').eq('id', user.id).single();
   if (isMissingTable(prof.error)) prof = await supabase.from('profiles').select('payday, meals_per_day').eq('id', user.id).single();
   let needsMigration = isMissingTable(prof.error);
   let payday: number | null = null;
   let mealsPerDay = 3;
-  let overrides: { cycleStart?: string | null; lateUntil?: string | null } = {};
+  let profileForCycle: Profile | null = null;
   let cooks = true;
   let foodBudget: number | null = null;
   if (prof.error && !needsMigration) return { ...empty, errors: [`Couldn't load your profile. ${prof.error.message}`] };
@@ -92,21 +94,14 @@ export async function loadFood(): Promise<FoodData> {
     const p2 = await supabase.from('profiles').select('payday').eq('id', user.id).single();
     payday = (p2.data as { payday: number } | null)?.payday ?? null;
   } else {
-    const p = prof.data as {
-      payday: number | null;
-      meals_per_day: number | null;
-      cycle_start?: string | null;
-      late_until?: string | null;
-      cooks?: boolean | null;
-      food_budget?: number | null;
-    };
+    const p = prof.data as Profile & { meals_per_day: number | null };
     payday = p.payday;
     mealsPerDay = p.meals_per_day || 3;
-    overrides = { cycleStart: p.cycle_start, lateUntil: p.late_until };
+    profileForCycle = p;
     cooks = p.cooks !== false;
     foodBudget = p.food_budget != null ? Number(p.food_budget) : null;
   }
-  const cycle = payCycle(payday, new Date(), overrides);
+  const cycle = cycleFor(profileForCycle ?? { name: null, allowance: null, payday });
 
   const [pantry, ideas, shopping, food] = await Promise.all([
     supabase.from('pantry').select('*').eq('user_id', user.id),

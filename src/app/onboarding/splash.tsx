@@ -33,10 +33,9 @@ export default function SplashScreen() {
           <LogoMark size={72} color={colors.deep} />
           <Wordmark height={40} tone="onLime" />
           <Text style={styles.tagline} accessibilityRole="header">
-            {'Make the\nmonth last.'}
+            {'Make your\nmoney last.'}
           </Text>
-          <Text style={styles.sub}>See how many days your money and food last, even when your allowance is late.</Text>
-          <Text style={styles.edition}>Student edition</Text>
+          <Text style={styles.sub}>See how many days your money and food last. Payday or not.</Text>
         </View>
 
         <View style={styles.bottom}>

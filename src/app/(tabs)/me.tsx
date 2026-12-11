@@ -6,6 +6,7 @@ import {
   CalendarClock,
   CalendarDays,
   Fingerprint,
+  HandCoins,
   Languages,
   LifeBuoy,
   LogOut,
@@ -26,10 +27,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Linking, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Snackbar } from '../../components/snackbar';
-import { Button, Card, Chip, Field, Header, LogoMark, ListRow, Pill, SectionHeader, Sheet } from '../../components/ui';
+import { Button, Card, Chip, Field, Header, LogoMark, ListRow, Pill, SectionHeader, Segmented, Sheet } from '../../components/ui';
 import { DEV_MOCK } from '../../lib/dev';
 import { setFoodSetup } from '../../lib/month';
-import { formatRand, ordinal, parseRand } from '../../lib/format';
+import { formatRand, formatShortDate, ordinal, parseRand } from '../../lib/format';
 import { getGreetingLang, GREETING_LANGS, GreetingLang, setGreetingLang } from '../../lib/greeting';
 import { Guide, GUIDES } from '../../lib/learn';
 import { PRIVACY_URL, SUPPORT_EMAIL, SUPPORT_REPLY_TIME, SUPPORT_WHATSAPP } from '../../lib/links';
@@ -54,14 +55,18 @@ import { checkinsBetween } from '../../lib/recap';
 import { allowReminders } from '../../lib/reminders';
 import { ShopDaySheet, shopDayLabel } from '../../components/shop-day-sheet';
 import { isoDate, parseLocal } from '../../lib/cycle';
-import { loadMoney, loadProfile, summarise } from '../../lib/money-data';
+import { isFlexible, loadMoney, loadProfile, summarise } from '../../lib/money-data';
+import type { Profile as MoneyProfile } from '../../lib/money-data';
+import { MoneySetup, saveMoneySetup, untilOptions } from '../../lib/money-setup';
+import { startOver } from '../../lib/start-over';
+import { useLogSheet } from '../../components/log-sheet';
 import { PaydaySheet } from '../../components/month-sheets';
 import { supabase } from '../../lib/supabase';
 import type { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
 import { NAV_CLEARANCE, space, type as t } from '../../theme/tokens';
 
-type Profile = { name: string | null; allowance: number | null; payday: number | null; food_budget?: number | null; cooks?: boolean | null };
+type Profile = MoneyProfile;
 
 export default function MeScreen() {
   const router = useRouter();
@@ -84,6 +89,9 @@ export default function MeScreen() {
   const [signingOut, setSigningOut] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [resetting, setResetting] = useState(false);
+  const [resetBusy, setResetBusy] = useState(false);
+  const { openIncome } = useLogSheet();
   const [celebrate, setCelebrateState] = useState(true);
   const [dataSaver, setDataSaverState] = useState(false);
   const [reminders, setRemindersState] = useState(false);
@@ -106,6 +114,8 @@ export default function MeScreen() {
       logSecs: times.length ? Math.round((times.reduce((a, b) => a + b, 0) / times.length / 1000) * 10) / 10 : null,
     });
   }, []);
+
+  const flexible = isFlexible(profile);
 
   const startFresh = async () => {
     const m = await loadMoney();
@@ -147,7 +157,7 @@ export default function MeScreen() {
         return;
       }
       setProfile({ name: 'Sipho Dlamini', allowance: 1500, payday: 1, food_budget: 600, cooks: true });
-      setEmail('sipho@students.wits.ac.za');
+      setEmail('sipho@example.com');
       return;
     }
     setEmail(user.email ?? null);
@@ -217,49 +227,71 @@ export default function MeScreen() {
                 </Text>
               ) : null}
             </View>
-            <Pill label="Student" tone="lime" />
           </View>
         </Card>
 
-        <SectionHeader title="Your month" action={{ label: 'Edit', onPress: () => setEditing(true) }} />
+        <SectionHeader title="Your money" action={{ label: 'Edit', onPress: () => setEditing(true) }} />
         <Card padding="none">
-          <ListRow
-            title="Allowance"
-            subtitle="What comes in each payday"
-            Icon={Wallet}
-            tone="lime"
-            amount={Number(profile?.allowance) || 0}
-            onPress={() => setEditing(true)}
-          />
-          <ListRow
-            title="Payday"
-            subtitle={profile?.payday ? `The ${ordinal(profile.payday)} of every month` : 'Not set'}
-            Icon={CalendarDays}
-            tone="data"
-            chevron
-            onPress={() => setEditing(true)}
-          />
-          <ListRow
-            title="Money early or late?"
-            subtitle="Tell Outlast and it re-plans your month"
-            Icon={CalendarClock}
-            tone="data"
-            chevron
-            onPress={openPayday}
-          />
-          <ListRow
-            title="Start fresh from today"
-            subtitle="Pace counts from today, nothing deleted"
-            Icon={RotateCcw}
-            tone="lime"
-            chevron
-            onPress={startFresh}
-          />
+          {flexible ? (
+            <>
+              <ListRow
+                title="Money you have"
+                subtitle={profile?.cycle_start ? `Set on ${formatShortDate(profile.cycle_start)}. Tap to update` : 'Tap to update'}
+                Icon={Wallet}
+                tone="lime"
+                amount={Number(profile?.allowance) || 0}
+                onPress={() => setEditing(true)}
+              />
+              <ListRow
+                title="Make it last until"
+                subtitle={profile?.last_until ? formatShortDate(profile.last_until) : 'No end date'}
+                Icon={CalendarDays}
+                tone="data"
+                chevron
+                onPress={() => setEditing(true)}
+              />
+              <ListRow
+                title="Money in"
+                subtitle="Got paid, a gift, a refund: add it on top"
+                Icon={HandCoins}
+                tone="data"
+                chevron
+                onPress={() => openIncome()}
+              />
+            </>
+          ) : (
+            <>
+              <ListRow
+                title="Income"
+                subtitle={profile?.payday ? `Lands on the ${ordinal(profile.payday)} of every month` : 'What comes in each payday'}
+                Icon={Wallet}
+                tone="lime"
+                amount={Number(profile?.allowance) || 0}
+                onPress={() => setEditing(true)}
+              />
+              <ListRow
+                title="Money early or late?"
+                subtitle="Tell Outlast and it re-plans your month"
+                Icon={CalendarClock}
+                tone="data"
+                chevron
+                onPress={openPayday}
+              />
+              <ListRow
+                title="Start fresh from today"
+                subtitle="Pace counts from today, nothing deleted"
+                Icon={RotateCcw}
+                tone="lime"
+                chevron
+                onPress={startFresh}
+              />
+            </>
+          )}
           <ListRow
             title="Food"
             subtitle={
               profile?.cooks === false
-                ? 'Meals from res: food planning is off'
+                ? 'Food planning is off'
                 : profile?.food_budget
                   ? `${formatRand(Number(profile.food_budget))} set aside each month`
                   : 'Set food money aside each month'
@@ -277,7 +309,7 @@ export default function MeScreen() {
           <View style={styles.win}>
             <PartyPopper size={20} color={colors.greenText} />
             <Text style={styles.winNum}>{wins.made}</Text>
-            <Text style={styles.sub}>{wins.made === 1 ? 'payday made' : 'paydays made'}</Text>
+            <Text style={styles.sub}>{wins.made === 1 ? 'month made' : 'months made'}</Text>
           </View>
           <View style={styles.win}>
             <CalendarDays size={20} color={colors.greenText} />
@@ -421,7 +453,7 @@ export default function MeScreen() {
             <Pill label="Coming soon" tone="neutral" />
           </View>
           <Text style={[styles.body, { marginTop: 6 }]}>
-            Deeper insights, smarter food planning and partner deals for students who want to stay ahead.
+            Deeper insights, smarter food planning and partner deals for people who want to stay ahead.
           </Text>
         </Card>
 
@@ -451,6 +483,14 @@ export default function MeScreen() {
             />
           ) : null}
           <ListRow
+            title="Start over"
+            subtitle="Clear everything you logged, keep your account"
+            Icon={RotateCcw}
+            tone="other"
+            chevron
+            onPress={() => setResetting(true)}
+          />
+          <ListRow
             title="Delete my account"
             subtitle="Removes your login and everything you saved"
             Icon={Trash2}
@@ -472,7 +512,7 @@ export default function MeScreen() {
 
         <View style={styles.footer}>
           <LogoMark size={24} />
-          <Text style={styles.sub}>Outlast student edition, version {version}</Text>
+          <Text style={styles.sub}>Outlast, version {version}</Text>
         </View>
       </ScrollView>
 
@@ -487,6 +527,34 @@ export default function MeScreen() {
           setToast(msg);
         }}
       />
+      <Sheet
+        visible={resetting}
+        onClose={() => setResetting(false)}
+        title="Start over?"
+        footer={
+          <View style={{ gap: space.xs }}>
+            <Button
+              label="Yes, clear everything"
+              block
+              loading={resetBusy}
+              onPress={async () => {
+                setResetBusy(true);
+                const err = await startOver();
+                setResetBusy(false);
+                if (err) return setToast(err);
+                setResetting(false);
+                router.replace('/onboarding/setup');
+              }}
+            />
+            <Button label="Keep my data" variant="ghost" block onPress={() => setResetting(false)} />
+          </View>
+        }
+      >
+        <Text style={styles.body}>
+          This clears every spend, debt, plan, debit order and pantry item, and your money details. Your login stays, so you
+          sign in the same way and set up again from step 1. It can't be undone.
+        </Text>
+      </Sheet>
       <ShopDaySheet
         visible={shopOpen}
         value={shopDay}
@@ -626,6 +694,7 @@ function useSheetStyles() {
         switchRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: space.md },
         switchTitle: { ...t.bodyStrong, color: colors.textDark },
         switchSub: { ...t.caption, color: colors.textMedium },
+        chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs, marginTop: space.xs, marginBottom: space.sm },
       }),
     [colors],
   );
@@ -643,8 +712,11 @@ function EditMonthSheet({
   onSaved: (p: Profile, message: string) => void;
 }) {
   const styles2 = useSheetStyles();
-  const [allowance, setAllowance] = useState('');
+  const options = useMemo(() => untilOptions(), []);
+  const [kind, setKind] = useState<MoneySetup['incomeType']>('payday');
+  const [amount, setAmount] = useState('');
   const [payday, setPayday] = useState('');
+  const [until, setUntil] = useState<string | null>(null);
   const [foodMoney, setFoodMoney] = useState('');
   const [cooks, setCooks] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -652,67 +724,122 @@ function EditMonthSheet({
 
   useEffect(() => {
     if (!visible) return;
-    setAllowance(profile?.allowance ? String(profile.allowance) : '');
+    setKind(isFlexible(profile) ? 'flexible' : 'payday');
+    setAmount(profile?.allowance !== null && profile?.allowance !== undefined ? String(profile.allowance) : '');
     setPayday(profile?.payday ? String(profile.payday) : '');
+    setUntil(profile?.last_until ?? null);
     setFoodMoney(profile?.food_budget ? String(profile.food_budget) : '');
     setCooks(profile?.cooks !== false);
     setError(null);
   }, [visible, profile]);
 
   const save = async () => {
-    const a = parseRand(allowance);
+    const a = parseRand(amount);
     const d = parseInt(payday, 10);
-    if (!Number.isFinite(a) || a <= 0) return setError('Allowance needs to be more than R0.');
-    if (!Number.isInteger(d) || d < 1 || d > 31) return setError('Payday needs to be a day from 1 to 31.');
+    if (kind === 'payday') {
+      if (!Number.isFinite(a) || a <= 0) return setError('Income needs to be more than R0.');
+      if (!Number.isInteger(d) || d < 1 || d > 31) return setError('Payday needs to be a day from 1 to 31.');
+    } else if (!Number.isFinite(a) || a < 0 || amount.trim() === '') {
+      return setError('How much do you have right now? R0 is fine.');
+    }
     const f = foodMoney.trim() ? parseRand(foodMoney) : null;
-    if (f !== null && (!Number.isFinite(f) || f < 0 || f > a)) return setError('Food money needs to be between R0 and your allowance.');
+    if (f !== null && (!Number.isFinite(f) || f < 0)) return setError('Food money needs to be R0 or more.');
     setError(null);
     setSaving(true);
-    const next = { ...(profile ?? { name: null }), allowance: a, payday: d, food_budget: f, cooks } as Profile;
+    const setup: MoneySetup = { incomeType: kind, amount: a, payday: kind === 'payday' ? d : null, lastUntil: kind === 'flexible' ? until : null };
+    const next = {
+      ...(profile ?? { name: null }),
+      allowance: a,
+      payday: setup.payday,
+      income_type: kind,
+      last_until: setup.lastUntil,
+      food_budget: f,
+      cooks,
+      cycle_start: kind === 'flexible' ? isoDate(new Date()) : profile?.cycle_start ?? null,
+    } as Profile;
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) {
       setSaving(false);
       onSaved(next, 'Saved.');
       return;
     }
-    const { error: err } = await supabase.from('profiles').update({ allowance: a, payday: d }).eq('id', user.id);
+    // Flexible money is "what I have now", so its period restarts today. Switching kinds restarts too.
+    const switched = (isFlexible(profile) ? 'flexible' : 'payday') !== kind;
+    const err = await saveMoneySetup(user.id, setup, { restart: kind === 'flexible' || switched });
     if (err) {
       setSaving(false);
-      return setError(`Couldn't save. ${err.message}`);
+      return setError(err);
     }
     // Food money and cooking live in newer columns; if the database isn't updated yet, say so plainly.
     const extra = await setFoodSetup({ food_budget: f, cooks });
     setSaving(false);
     if (extra) return setError(extra);
-    onSaved(next, `Saved. ${formatRand(a)} on the ${ordinal(d)}.`);
+    onSaved(next, kind === 'payday' ? `Saved. ${formatRand(a)} on the ${ordinal(d)}.` : `Saved. ${formatRand(a)} from today.`);
   };
 
   return (
-    <Sheet visible={visible} onClose={onClose} title="Your month" footer={<Button label="Save" block loading={saving} onPress={save} />}>
-      <Field label="Allowance" money value={allowance} onChangeText={setAllowance} placeholder="0" maxLength={9} hint="NSFAS, bursary, family, a job: whatever comes in each payday." />
-      <Field
-        label="Payday"
-        value={payday}
-        onChangeText={x => setPayday(x.replace(/[^0-9]/g, '').slice(0, 2))}
-        keyboardType="number-pad"
-        placeholder="Day of the month, 1 to 31"
+    <Sheet visible={visible} onClose={onClose} title="Your money" footer={<Button label="Save" block loading={saving} onPress={save} />}>
+      <Segmented
+        options={[
+          { value: 'payday', label: 'Set payday' },
+          { value: 'flexible', label: 'No payday' },
+        ]}
+        value={kind}
+        onChange={setKind}
+        accessibilityLabel="How your money comes in"
       />
+      <Text style={[styles2.switchSub, { marginTop: space.xs, marginBottom: space.sm }]}>
+        {kind === 'payday'
+          ? 'Money arrives on a set day each month: a salary, allowance, bursary or grant.'
+          : 'Income varies, or none right now. Tell Outlast what you have; add money in when it comes.'}
+      </Text>
+      {kind === 'payday' ? (
+        <>
+          <Field label="Income each payday" money value={amount} onChangeText={setAmount} placeholder="0" maxLength={9} hint="What lands after deductions." />
+          <Field
+            label="Payday"
+            value={payday}
+            onChangeText={x => setPayday(x.replace(/[^0-9]/g, '').slice(0, 2))}
+            keyboardType="number-pad"
+            placeholder="Day of the month, 1 to 31"
+          />
+        </>
+      ) : (
+        <>
+          <Field
+            label="Money you have right now"
+            money
+            value={amount}
+            onChangeText={setAmount}
+            placeholder="0"
+            maxLength={9}
+            hint="Saving this starts your count from today. Nothing you logged is deleted."
+          />
+          <Text style={styles2.switchTitle}>Make it last until</Text>
+          <View style={styles2.chips}>
+            {options.map(o => (
+              <Chip key={o.key} label={o.label} role="radio" selected={(until ?? null) === o.date} onPress={() => setUntil(o.date)} />
+            ))}
+          </View>
+          {until && !options.some(o => o.date === until) ? <Text style={styles2.switchSub}>Currently {formatShortDate(until)}</Text> : null}
+        </>
+      )}
       <Field
-        label="Food money each month (optional)"
+        label="Food money (optional)"
         money
         value={foodMoney}
         onChangeText={setFoodMoney}
         placeholder="0"
         maxLength={9}
-        hint="Set it aside on payday. Outlast shows what's left of it as you buy food."
+        hint="Set some aside for food. Outlast shows what's left of it as you buy food."
         error={error}
       />
       <View style={styles2.switchRow}>
         <View style={{ flex: 1 }}>
-          <Text style={styles2.switchTitle}>I cook for myself</Text>
-          <Text style={styles2.switchSub}>Switch off if your res gives you meals. Food planning steps back.</Text>
+          <Text style={styles2.switchTitle}>Plan my food</Text>
+          <Text style={styles2.switchSub}>Off if your meals are provided or you'd rather not track food.</Text>
         </View>
-        <Switch value={cooks} onValueChange={setCooks} accessibilityLabel="I cook for myself" />
+        <Switch value={cooks} onValueChange={setCooks} accessibilityLabel="Plan my food" />
       </View>
     </Sheet>
   );

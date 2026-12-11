@@ -20,6 +20,12 @@ function daysBetween(a: Date, b: Date): number {
 }
 
 export type Cycle = {
+  /**
+   * payday: money comes in on a set day each month.
+   * target: no payday; the money has to last until a date the person picked.
+   * open: no payday and no end date; Outlast shows how long the money lasts at their pace.
+   */
+  mode: 'payday' | 'target' | 'open';
   /** The most recent payday, today included. */
   start: Date;
   /** The next payday. */
@@ -64,7 +70,34 @@ export function payCycle(payday: number | null | undefined, now: Date = new Date
   const days = daysBetween(start, end);
   const position = daysBetween(start, today) + 1;
   const daysToPayday = daysBetween(today, end);
-  return { start, end, days, today: position, daysToPayday, daysToCover: Math.max(1, daysToPayday) };
+  return { mode: 'payday', start, end, days, today: position, daysToPayday, daysToCover: Math.max(1, daysToPayday) };
+}
+
+/**
+ * No payday: the period runs from when they last set their balance (start) to the date they want it to last
+ * until (until). Without an end date the period is open and only the start matters; end is 30 days out so
+ * upcoming payments still have a window.
+ */
+export function flexCycle(startIso: string | null | undefined, untilIso: string | null | undefined, now: Date = new Date()): Cycle {
+  const today = startOfDay(now);
+  let start = startIso ? parseLocal(startIso) : null;
+  if (!start || start > today) start = today;
+  start = startOfDay(start);
+  const until = untilIso ? parseLocal(untilIso) : null;
+  const target = until && startOfDay(until) > today ? startOfDay(until) : null;
+  const end = target ?? new Date(today.getFullYear(), today.getMonth(), today.getDate() + 30);
+  const days = Math.max(1, daysBetween(start, end));
+  const position = daysBetween(start, today) + 1;
+  const daysToPayday = daysBetween(today, end);
+  return {
+    mode: target ? 'target' : 'open',
+    start,
+    end,
+    days,
+    today: position,
+    daysToPayday,
+    daysToCover: Math.max(1, daysToPayday),
+  };
 }
 
 /** Position of a date in the cycle (1-based), or null if it falls outside. */

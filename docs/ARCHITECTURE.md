@@ -27,14 +27,14 @@ src/
       pantry.tsx           Portions left, days left, Running low (add to list), Used / finished, recently finished, add
       meals.tsx            Meal ideas: ready to make now (recipe sheet), one thing short (+ List)
     (tabs)/
-      _layout.tsx          Visible labelled tab bar with lime pill: Home, Money, centre Log (opens Log sheet), Food, Me
+      _layout.tsx          Fade tab bar: Home, Money, raised lime + (opens Log sheet), Food, Me
       index.tsx            Home: available until payday (+ How this works), pace bar + countdown, one smart card, money/food runway pair, your month so far, recent 3
       log.tsx              Not a screen: deep links to /log open the Log sheet over Home
       money.tsx            Money: upcoming payments hero, this month by category, saving goal, money in history, Upcoming / Debts / Debit orders
       food.tsx             Food: food runway, meals a day, running low, makeable and one-short meals, shopping and pantry
       me.tsx               Me: profile, your month (+ start fresh), your wins, settings (celebrate, reminders, shop day, data saver, app lock), help, Learn
     onboarding/
-      splash.tsx -> setup.tsx (pre sign-up) -> reveal.tsx -> signup.tsx -> verify.tsx (saves the month); signin.tsx; cupboard.tsx (from Food); problem.tsx unused
+      splash.tsx -> setup.tsx (payday or no payday, pre sign-up) -> reveal.tsx -> signup.tsx -> verify.tsx (saves the month); signin.tsx; cupboard.tsx (from Food); problem.tsx unused
   components/
     ui/                    Design kit: Hero, Runway, Amount, Card, ListRow, Chip, Pill, QuickAction, Sheet, Button, Header, IconTile, Bar, Logo
     primary-button.tsx  onboarding-header.tsx  Older shared pieces still used by onboarding
@@ -56,12 +56,14 @@ src/
     grocery.ts             Grocery v1 maths: portions, food runway, item days left, meal combos, suggested portions
     food-data.ts           loadFood(), addToShopping()
     recap.ts               Payday recap (last cycle), check-in days (counted, never a streak), first-run welcome flags
+    money-setup.ts         MoneySetup (payday or flexible), saveMoneySetup, untilOptions
+    start-over.ts          Start over: clear logged data and money details, keep the account
     offline.ts             Offline queue for logs, Home cache, isNetworkError
     prefs.ts               Phone settings: data saver, celebrate, shop day, fresh start, log timings, what's new, wins, pending setup
     reminders.ts           Local reminders (expo-notifications): payday, payment tomorrow, shop day
     voice.ts               cheer(): optional hype voice for wins
     month.ts               moneyArrived, allowanceLate, clearLate, setFoodSetup, matchBalance, NSFAS_HELP
-    cycle.ts               payCycle with overrides: cycle_start (money landed) and late_until (allowance late)
+    cycle.ts               payCycle (payday, with money landed / money late) and flexCycle (no payday: target date or open); Cycle.mode
     greeting.ts            Greeting language (en, xh, zu, st, af), stored on the phone
     learn.ts               Learn library guides (education only, no product advice)
     receipt.ts             pickReceipt (camera or gallery), readReceipt (parse-receipt), categoryForStore
@@ -167,9 +169,11 @@ New: Splash -> Problem -> Signup (name + email, OTP) -> Verify -> Setup only if 
 - Plain wording: "Money left until payday", "Available after upcoming payments", "Upcoming"; the pace bar says how much a day gets you to payday
 - Month rescue: money landed or late (cycle restarts or stretches, late plan, NSFAS help), match your bank, rest-of-month and this-week cards, check-in count in the recap
 - Food money and catered students (Me, Home, Food), cupboard step after setup, data bundle sizes with rand per GB
+- Flexible income: works without a payday (what you have now, optional last-until date, money in adds on); generic wording, no student-only copy; Textbooks shown as Education; Start over in Me; planned amounts on the calendar; fade tab bar restored
 - UX report pass (docs/UX-PLAN.md): Home rebuilt around one number and one smart card, visible labelled tab bar, contrast fixes, 3-tap logging with Undo and offline queue, value-first onboarding, fresh start, wins, shop day, reminders, app lock, help, Fees category
 
 ## Open
+- **Supabase:** run `20261211_flexible_income.sql` (income_type, last_until, optional allowance and payday)
 - **Auth email:** set up custom SMTP in Supabase (Brevo for now); the built-in sender only emails the project's team, so other sign-ups fail
 - **Supabase:** run `20261210_month_rescue.sql` (payday, late, food money, catered, data size); the app says so if it is missing
 - **Rebuild:** expo-notifications and expo-local-authentication were added; needs a new EAS build

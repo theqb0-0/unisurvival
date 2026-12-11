@@ -112,7 +112,7 @@ export default function CupboardScreen() {
           <Segmented
             options={[
               { value: 'cook', label: 'I cook' },
-              { value: 'res', label: 'Res gives me meals' },
+              { value: 'res', label: 'Meals are provided' },
             ]}
             value={cooks}
             onChange={setCooks}

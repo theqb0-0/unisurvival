@@ -15,6 +15,7 @@ import { supabase } from '../../lib/supabase';
 import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
 import { mapAuthError, profileNeedsSetup } from '../../lib/auth-helpers';
+import { saveMoneySetup } from '../../lib/money-setup';
 import { getPendingSetup, setHadSession, setPendingSetup } from '../../lib/prefs';
 
 export default function VerifyScreen() {
@@ -96,23 +97,10 @@ export default function VerifyScreen() {
     const pending = await getPendingSetup();
     // Never overwrite a returning person's month with answers typed before they signed in.
     if (pending && (isSignup || profileNeedsSetup(existing))) {
-      const { error: setupError } = await supabase
-        .from('profiles')
-        .update({ allowance: pending.allowance, payday: pending.payday })
-        .eq('id', data.user.id);
+      const setupError = await saveMoneySetup(data.user.id, pending, { restart: true });
       if (setupError) {
         setLoading(false);
-        setInlineError(`Signed in, but your month didn't save. ${setupError.message}`);
-        return;
-      }
-      const now = new Date();
-      const { error: budgetError } = await supabase
-        .from('budgets')
-        .insert({ user_id: data.user.id, month: now.getMonth() + 1, year: now.getFullYear(), allowance: pending.allowance, spent: 0 });
-      // The budgets row is a legacy extra; a duplicate or missing table shouldn't block sign-in.
-      if (budgetError && !budgetError.message.toLowerCase().includes('duplicate') && !budgetError.message.toLowerCase().includes('does not exist')) {
-        setLoading(false);
-        setInlineError(`Signed in, but your month didn't save. ${budgetError.message}`);
+        setInlineError(`Signed in, but your money details didn't save. ${setupError}`);
         return;
       }
       await setPendingSetup(null);

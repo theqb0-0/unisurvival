@@ -5,14 +5,15 @@ import type { ComponentRef, Ref } from 'react';
 import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useLogSheet } from '../../components/log-sheet';
 import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
 import { fonts } from '../../theme/tokens';
 
 /**
- * A visible bar with labels always on (Material 3: icon and label for every destination).
- * The active tab sits in a soft lime pill. Home, Money, the raised lime Log button, Food, Me.
+ * Fade navigation, Spotify style: no bar and no pill. The screen melts into the tabs.
+ * Home, Money, the raised lime + (opens the Log sheet), Food, Me.
  */
 export default function TabLayout() {
   const insets = useSafeAreaInsets();
@@ -22,11 +23,7 @@ export default function TabLayout() {
 
   const icon = (Icon: LucideIcon) =>
     function TabIcon({ focused }: { focused: boolean }) {
-      return (
-        <View style={[styles.pill, focused && styles.pillActive]}>
-          <Icon size={22} strokeWidth={focused ? 2.4 : 1.9} color={focused ? colors.navActive : colors.navInactive} />
-        </View>
-      );
+      return <Icon size={24} strokeWidth={focused ? 2.4 : 1.9} color={focused ? colors.navActive : colors.navInactive} />;
     };
 
   const label = (text: string) =>
@@ -38,7 +35,7 @@ export default function TabLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarIconStyle: { width: 60, height: 32 },
+        tabBarIconStyle: { width: 40, height: 30 },
         tabBarButton: props => {
           const { ref, ...rest } = props;
           return (
@@ -50,15 +47,26 @@ export default function TabLayout() {
             />
           );
         },
+        tabBarBackground: () => (
+          <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" pointerEvents="none">
+            <Defs>
+              <LinearGradient id="navFade" x1="0" y1="0" x2="0" y2="1">
+                <Stop offset="0" stopColor={colors.canvas} stopOpacity={0} />
+                <Stop offset="0.38" stopColor={colors.canvas} stopOpacity={0.94} />
+                <Stop offset="1" stopColor={colors.canvas} stopOpacity={1} />
+              </LinearGradient>
+            </Defs>
+            <Rect width="100%" height="100%" fill="url(#navFade)" />
+          </Svg>
+        ),
         tabBarStyle: {
           position: 'absolute',
-          backgroundColor: colors.card,
-          borderTopWidth: StyleSheet.hairlineWidth,
-          borderTopColor: colors.hairline,
+          backgroundColor: 'transparent',
+          borderTopWidth: 0,
           elevation: 0,
-          height: 72 + insets.bottom,
-          paddingBottom: insets.bottom + 8,
-          paddingTop: 8,
+          height: 92 + insets.bottom,
+          paddingBottom: insets.bottom + 12,
+          paddingTop: 28,
         },
       }}
     >
@@ -74,12 +82,9 @@ export default function TabLayout() {
                 onPress={() => openLog()}
                 accessibilityRole="button"
                 accessibilityLabel="Log spending"
-                style={({ pressed }) => [styles.centreHit, pressed && styles.centrePressed]}
+                style={({ pressed }) => [styles.centre, pressed && styles.centrePressed]}
               >
-                <View style={styles.centre}>
-                  <Plus size={26} strokeWidth={2.6} color={colors.onLime} />
-                </View>
-                <Text style={[styles.label, styles.labelActive]}>Log</Text>
+                <Plus size={26} strokeWidth={2.6} color={colors.onLime} />
               </Pressable>
             </View>
           ),
@@ -93,17 +98,14 @@ export default function TabLayout() {
 
 function createStyles(colors: ThemeColors) {
   return StyleSheet.create({
-    label: { fontSize: 12, lineHeight: 16, marginTop: 2, fontFamily: fonts.medium, color: colors.navInactive },
+    label: { fontSize: 11, marginTop: 3, fontFamily: fonts.medium, color: colors.navInactive },
     labelActive: { fontFamily: fonts.bold, color: colors.navActive },
-    pill: { width: 60, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-    pillActive: { backgroundColor: colors.navPill },
     centreSlot: { flex: 1, alignItems: 'center', justifyContent: 'flex-start' },
-    centreHit: { alignItems: 'center', minWidth: 64 },
     centre: {
-      width: 54,
-      height: 54,
-      borderRadius: 18,
-      marginTop: -22,
+      width: 56,
+      height: 56,
+      borderRadius: 19,
+      marginTop: -6,
       backgroundColor: colors.lime,
       alignItems: 'center',
       justifyContent: 'center',

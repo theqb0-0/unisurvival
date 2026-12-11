@@ -16,7 +16,7 @@ type Props = {
   onSaved: (label: string) => void;
 };
 
-/** Extra money that came in this month. It adds to what you have until payday. */
+/** Extra money that came in this month. It adds to what's available. */
 export function IncomeSheet({ visible, onClose, onSaved }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
@@ -75,7 +75,7 @@ export function IncomeSheet({ visible, onClose, onSaved }: Props) {
         </View>
       }
     >
-      <Text style={styles.body}>Extra money since payday. It goes on top of your allowance until the next one.</Text>
+      <Text style={styles.body}>Money that came in: pay for a job, a gift, a refund. It adds to what's available.</Text>
       <Text style={styles.label}>How much came in?</Text>
       <View style={styles.amountBox}>
         <Text style={styles.prefix}>R</Text>

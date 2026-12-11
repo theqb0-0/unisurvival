@@ -16,7 +16,7 @@ const STORE_CATEGORY: [string[], string][] = [
   [['engen', 'shell', 'bp', 'sasol', 'caltex', 'total', 'astron', 'uber', 'bolt', 'gautrain', 'putco', 'metrorail', 'rea vaya', 'myciti'], 'Transport'],
   [['vodacom', 'mtn', 'cell c', 'telkom', 'rain'], 'Data'],
   [['clicks', 'dis-chem', 'dischem', 'mr price', 'pep', 'ackermans', 'jet', 'edgars', 'h&m', 'cotton on'], 'Personal'],
-  [['cna', 'van schaik', 'exclusive books', 'takealot'], 'Textbooks'],
+  [['cna', 'van schaik', 'exclusive books', 'takealot'], 'Education'],
 ];
 
 /** Category guess from the store name. Code, not AI. The person can always change it. */

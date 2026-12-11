@@ -5,8 +5,8 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { OnboardingHeader } from '../../components/onboarding-header';
 import { Amount, Button, IconTile } from '../../components/ui';
-import { isoDate, payCycle } from '../../lib/cycle';
-import { formatShortDate } from '../../lib/format';
+import { flexCycle, isoDate, payCycle } from '../../lib/cycle';
+import { formatRand, formatShortDate } from '../../lib/format';
 import { getPendingSetup, PendingSetup } from '../../lib/prefs';
 import type { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
@@ -31,31 +31,46 @@ export default function RevealScreen() {
 
   if (!setup) return <SafeAreaView style={styles.safe} />;
 
-  const cycle = payCycle(setup.payday);
+  const flexible = setup.incomeType === 'flexible';
+  const cycle = flexible ? flexCycle(isoDate(new Date()), setup.lastUntil) : payCycle(setup.payday);
   const until = formatShortDate(isoDate(cycle.end));
+  const hasEnd = cycle.mode !== 'open';
+  const a11y = hasEnd
+    ? `${formatRand(setup.amount)} has to last until ${until}. That's ${cycle.daysToCover} days.`
+    : `${formatRand(setup.amount)} available now. Outlast shows how long it lasts at your pace.`;
 
   return (
     <SafeAreaView style={styles.safe}>
       <ScrollView contentContainerStyle={styles.content}>
-        <OnboardingHeader title="Here's your month." sub="Step 2 of 4 done: your allowance is in." step={{ current: 2, total: 4 }} />
+        <OnboardingHeader title={hasEnd ? "Here's your month." : "Here's your money."} sub="Step 2 of 4 done: your money is in." step={{ current: 2, total: 4 }} />
 
-        <View style={styles.hero} accessible accessibilityLabel={`Your allowance has to last until ${until}. That's ${cycle.daysToCover} days.`}>
-          <Amount value={setup.allowance} size="hero" />
-          <Text style={styles.heroLine}>
-            has to last until <Text style={styles.strong}>{until}</Text>
-          </Text>
-          <View style={styles.daysRow}>
-            <Text style={styles.days}>{cycle.daysToCover}</Text>
-            <Text style={styles.daysLabel}>{cycle.daysToCover === 1 ? 'day to cover' : 'days to cover'}</Text>
-          </View>
+        <View style={styles.hero} accessible accessibilityLabel={a11y}>
+          <Amount value={setup.amount} size="hero" />
+          {hasEnd ? (
+            <>
+              <Text style={styles.heroLine}>
+                has to last until <Text style={styles.strong}>{until}</Text>
+              </Text>
+              <View style={styles.daysRow}>
+                <Text style={styles.days}>{cycle.daysToCover}</Text>
+                <Text style={styles.daysLabel}>{cycle.daysToCover === 1 ? 'day to cover' : 'days to cover'}</Text>
+              </View>
+            </>
+          ) : (
+            <Text style={styles.heroLine}>
+              available now. Log what you spend and Outlast shows <Text style={styles.strong}>how many days it lasts</Text> at your pace.
+            </Text>
+          )}
         </View>
 
         <View style={styles.list}>
           {[
             {
               Icon: CalendarClock,
-              title: 'Allowance late? Outlast stretches your month',
-              body: 'Tell it when you expect the money. It re-plans, and shows where to get help.',
+              title: flexible ? 'Money in? It adds straight on' : 'Pay late? Outlast stretches your month',
+              body: flexible
+                ? 'A side job, a gift, a refund: tap Money in and your days update.'
+                : 'Tell it when you expect the money. It re-plans, and shows where to get help.',
             },
             {
               Icon: Salad,

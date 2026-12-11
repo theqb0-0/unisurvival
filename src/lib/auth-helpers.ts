@@ -37,8 +37,11 @@ export function isNoAccountError(message: string) {
 export function profileNeedsSetup(profile: {
   allowance?: number | null;
   payday?: number | null;
+  income_type?: string | null;
 } | null) {
   if (!profile) return true;
+  // No payday: any amount they entered, even R0, means they're set up.
+  if (profile.income_type === 'flexible') return profile.allowance === null || profile.allowance === undefined;
   const allowance = profile.allowance ?? 0;
   const payday = profile.payday ?? 0;
   if (allowance <= 0) return true;

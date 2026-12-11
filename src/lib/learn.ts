@@ -41,7 +41,7 @@ export const GUIDES: Guide[] = [
     minutes: 2,
     body: [
       'Out-of-bundle data is the most expensive data there is. Keep a small bundle active so you never fall into it.',
-      'Use campus and res Wi-Fi for updates, downloads and video. Set your phone to update apps on Wi-Fi only.',
+      'Use free Wi-Fi at home, work or campus for updates, downloads and video. Set your phone to update apps on Wi-Fi only.',
       'Compare the price per GB, not the price of the bundle. A bigger bundle that lasts the month is often cheaper than four small ones.',
     ],
   },
@@ -50,7 +50,7 @@ export const GUIDES: Guide[] = [
     title: 'Buy together, eat for less',
     minutes: 3,
     body: [
-      'Big bags of rice, mielie meal and oil cost less per kilogram. Most students cannot afford the big bag alone. Three or four friends can.',
+      'Big bags of rice, mielie meal and oil cost less per kilogram. Most people cannot afford the big bag alone. Three or four friends or flatmates can.',
       'Agree on a list, split the cost evenly, and divide the food the same day. Write it down so nobody has to remember who paid what.',
       'Log only your share in Outlast, and add the food to your pantry so Food can tell you how long it lasts.',
     ],

@@ -28,7 +28,7 @@ export const CATEGORIES: Category[] = [
   { key: 'personal', label: 'Personal', Icon: Shirt },
   { key: 'social', label: 'Social', Icon: PartyPopper },
   { key: 'emergency', label: 'Emergency', Icon: Siren },
-  { key: 'books', label: 'Textbooks', Icon: BookOpen },
+  { key: 'books', label: 'Education', Icon: BookOpen },
   { key: 'fitness', label: 'Hobbies', Icon: Dumbbell },
   { key: 'music', label: 'Music', Icon: Music },
   { key: 'fees', label: 'Fees', Icon: Landmark },
@@ -36,6 +36,8 @@ export const CATEGORIES: Category[] = [
 ];
 
 const BY_LABEL = new Map(CATEGORIES.map(c => [c.label.toLowerCase(), c]));
+// Older spends were saved as Textbooks; they now show as Education.
+BY_LABEL.set('textbooks', CATEGORIES.find(c => c.key === 'books') as Category);
 
 /** Stored label ("Food") to category. Unknown labels fall back to Other. */
 export function categoryFor(label: string | null | undefined): Category {

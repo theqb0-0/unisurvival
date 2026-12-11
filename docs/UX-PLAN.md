@@ -1,6 +1,7 @@
 # UX plan: acting on the UI/UX research report (11 Dec 2026)
 
 Every point in `Outlast_UXResearch_v1.0` is listed here with what we do about it. Kuhle's calls:
+- After trying it on his phone, Kuhle preferred the original fade tab bar, so it is back (11 Dec). Labels stay off; the raised lime + stays.
 - Lime stays the brand colour. Fix contrast where lime carries text or meaning, and keep it everywhere else.
 - Rand per day is dropped from Home. The app speaks in **rand available** and **days** (days to payday, days the money and food last).
 - Translations (point 17 and the multilingual note) are left out for now.

@@ -1,280 +1,180 @@
 import { useRouter } from 'expo-router';
-import { ComponentRef, useMemo, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { CalendarDays, Shuffle } from 'lucide-react-native';
+import { useMemo, useState } from 'react';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { OnboardingHeader } from '../../components/onboarding-header';
-import { PrimaryButton } from '../../components/primary-button';
-import { ordinal } from '../../lib/format';
-import { supabase } from '../../lib/supabase';
-import { markCheckin } from '../../lib/recap';
+import { Button, Chip, Field, IconTile } from '../../components/ui';
+import { formatShortDate, ordinal } from '../../lib/format';
+import { MoneySetup, saveMoneySetup, untilOptions } from '../../lib/money-setup';
 import { setPendingSetup } from '../../lib/prefs';
-
-const PAYDAY_PRESETS = [1, 7, 15, 25];
+import { markCheckin } from '../../lib/recap';
+import { supabase } from '../../lib/supabase';
 import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
-import { mapAuthError } from '../../lib/auth-helpers';
+import { space, type as t } from '../../theme/tokens';
 
+const PAYDAY_PRESETS = [1, 15, 25];
+
+/**
+ * Step 1: how your money works. Two kinds, no jargon:
+ * money on a set day each month, or money that varies (or none coming in right now).
+ * Before sign-up the answers stay on the phone; after sign-in they save straight to the profile.
+ */
 export default function SetupScreen() {
   const router = useRouter();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const allowanceRef = useRef<ComponentRef<typeof TextInput>>(null);
-  const paydayRef = useRef<ComponentRef<typeof TextInput>>(null);
-  const [allowance, setAllowance] = useState('');
+  const [kind, setKind] = useState<MoneySetup['incomeType'] | null>(null);
+  const [amount, setAmount] = useState('');
   const [payday, setPayday] = useState('');
-  const [allowanceFocused, setAllowanceFocused] = useState(false);
-  const [paydayFocused, setPaydayFocused] = useState(false);
+  const [until, setUntil] = useState<string>('none');
   const [loading, setLoading] = useState(false);
-  const [inlineError, setInlineError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const options = useMemo(() => untilOptions(), []);
 
-  const handleSetup = async () => {
-    setInlineError(null);
-
-    if (!allowance.trim()) {
-      setInlineError('How much do you receive each month?');
-      return;
+  const save = async () => {
+    setError(null);
+    if (!kind) return setError('Pick the one that fits you best.');
+    const a = parseFloat(amount.replace(/\s/g, '').replace(',', '.'));
+    if (kind === 'payday') {
+      if (!(a > 0)) return setError('How much comes in each time?');
+      const d = parseInt(payday, 10);
+      if (!(d >= 1 && d <= 31)) return setError('Which day of the month does it arrive? A number from 1 to 31.');
+    } else if (!(a >= 0) || amount.trim() === '') {
+      return setError('How much do you have right now? R0 is fine.');
     }
-    if (!payday.trim()) {
-      setInlineError('Which day of the month does it arrive?');
-      return;
-    }
-
-    const allowanceNum = parseFloat(allowance);
-    const paydayNum = parseInt(payday, 10);
-    if (Number.isNaN(allowanceNum) || allowanceNum <= 0) {
-      setInlineError('Enter a valid allowance amount.');
-      return;
-    }
-    if (Number.isNaN(paydayNum) || paydayNum < 1 || paydayNum > 31) {
-      setInlineError('Payday needs to be a day between 1 and 31.');
-      return;
-    }
+    const setup: MoneySetup = {
+      incomeType: kind,
+      amount: a,
+      payday: kind === 'payday' ? parseInt(payday, 10) : null,
+      lastUntil: kind === 'flexible' ? options.find(o => o.key === until)?.date ?? null : null,
+    };
 
     setLoading(true);
-
     const { data: { user } } = await supabase.auth.getUser();
-
     // Value first: before sign-up, keep the answers on the phone and show what they mean.
     if (!user) {
-      await setPendingSetup({ name: '', allowance: allowanceNum, payday: paydayNum });
+      await setPendingSetup({ ...setup, name: '' });
       // Your first check-in counts from today (honest endowed progress).
       await markCheckin();
       setLoading(false);
       router.push('/onboarding/reveal');
       return;
     }
-
-    const { error } = await supabase
-      .from('profiles')
-      .update({
-        allowance: allowanceNum,
-        payday: paydayNum,
-      })
-      .eq('id', user.id);
-
-    if (error) {
-      setLoading(false);
-      setInlineError(mapAuthError(error.message));
-      return;
-    }
-
-    const now = new Date();
-    const { error: budgetError } = await supabase
-      .from('budgets')
-      .insert({
-        user_id: user.id,
-        month: now.getMonth() + 1,
-        year: now.getFullYear(),
-        allowance: allowanceNum,
-        spent: 0,
-      });
-
+    const err = await saveMoneySetup(user.id, setup, { restart: true });
     setLoading(false);
-
-    if (budgetError) {
-      setInlineError(mapAuthError(budgetError.message));
-      return;
-    }
-
-    // The cupboard step now waits for the first visit to Food.
+    if (err) return setError(err);
     router.replace('/(tabs)');
   };
 
   return (
-    <SafeAreaView style={styles.container}>
-      <OnboardingHeader
-        title="Let's see your month."
-        sub="Two things, 20 seconds. No sign-up yet."
-        step={{ current: 1, total: 4 }}
-      />
+    <SafeAreaView style={styles.safe}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          <OnboardingHeader title="How does your money work?" sub="20 seconds, no sign-up yet. You can change this any time." step={{ current: 1, total: 4 }} />
 
-      <View style={styles.body}>
-        <Text style={styles.label}>Monthly allowance</Text>
-        <Pressable
-          onPress={() => allowanceRef.current?.focus()}
-          style={[styles.inputRow, allowanceFocused && styles.inputRowFocused]}
-        >
-          <Text style={styles.prefix}>R</Text>
-          <TextInput
-            ref={allowanceRef}
-            style={[styles.input, { flex: 1 }]}
-            placeholder="1500"
-            placeholderTextColor={colors.muted}
-            keyboardType="decimal-pad"
-            value={allowance}
-            onChangeText={setAllowance}
-            onFocus={() => setAllowanceFocused(true)}
-            onBlur={() => setAllowanceFocused(false)}
-          />
-        </Pressable>
+          <View style={styles.body}>
+            {[
+              {
+                key: 'payday' as const,
+                Icon: CalendarDays,
+                title: 'Money comes in on a set day',
+                body: 'A salary, allowance, bursary or grant, once a month.',
+              },
+              {
+                key: 'flexible' as const,
+                Icon: Shuffle,
+                title: 'It varies, or nothing right now',
+                body: 'Side jobs, freelancing, holidays, or living off what you have.',
+              },
+            ].map(o => {
+              const on = kind === o.key;
+              return (
+                <Pressable
+                  key={o.key}
+                  onPress={() => {
+                    setKind(o.key);
+                    setError(null);
+                  }}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: on }}
+                  style={[styles.option, on && styles.optionOn]}
+                >
+                  <IconTile Icon={o.Icon} tone="lime" fill={on ? 'solid' : 'soft'} size={40} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.optionTitle}>{o.title}</Text>
+                    <Text style={styles.optionBody}>{o.body}</Text>
+                  </View>
+                </Pressable>
+              );
+            })}
 
-        <Text style={styles.label}>Money arrives on the</Text>
-        <View style={styles.presetRow}>
-          {PAYDAY_PRESETS.map(d => {
-            const on = payday === String(d);
-            return (
-              <Pressable
-                key={d}
-                onPress={() => setPayday(String(d))}
-                style={[styles.preset, on && styles.presetOn]}
-                accessibilityRole="radio"
-                accessibilityState={{ selected: on }}
-                accessibilityLabel={`The ${ordinal(d)}`}
-              >
-                <Text style={[styles.presetText, on && styles.presetTextOn]}>{ordinal(d)}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
-        <Text style={styles.orDay}>Or type the day</Text>
-        <Pressable
-          onPress={() => paydayRef.current?.focus()}
-          style={[styles.inputRow, paydayFocused && styles.inputRowFocused]}
-        >
-          <TextInput
-            ref={paydayRef}
-            style={styles.input}
-            placeholder="1"
-            placeholderTextColor={colors.muted}
-            keyboardType="number-pad"
-            maxLength={2}
-            value={payday}
-            onChangeText={setPayday}
-            onFocus={() => setPaydayFocused(true)}
-            onBlur={() => setPaydayFocused(false)}
-          />
-          <Text style={styles.suffix}>of each month</Text>
-        </Pressable>
+            {kind === 'payday' ? (
+              <View style={styles.fields}>
+                <Field label="How much comes in?" money value={amount} onChangeText={setAmount} placeholder="0" maxLength={9} hint="What lands each payday, after deductions." />
+                <Text style={styles.label}>Which day of the month?</Text>
+                <View style={styles.chips}>
+                  {PAYDAY_PRESETS.map(d => (
+                    <Chip key={d} label={ordinal(d)} role="radio" selected={payday === String(d)} onPress={() => setPayday(String(d))} />
+                  ))}
+                </View>
+                <Field label="Or type the day" value={payday} onChangeText={x => setPayday(x.replace(/[^0-9]/g, '').slice(0, 2))} keyboardType="number-pad" placeholder="1 to 31" maxLength={2} />
+              </View>
+            ) : kind === 'flexible' ? (
+              <View style={styles.fields}>
+                <Field label="How much do you have right now?" money value={amount} onChangeText={setAmount} placeholder="0" maxLength={9} hint="Add up what's in your accounts and wallet. R0 is fine." />
+                <Text style={styles.label}>Make it last until (optional)</Text>
+                <View style={styles.chips}>
+                  {options.map(o => (
+                    <Chip
+                      key={o.key}
+                      label={o.date && o.key === 'month' ? `${o.label} (${formatShortDate(o.date)})` : o.label}
+                      role="radio"
+                      selected={until === o.key}
+                      onPress={() => setUntil(o.key)}
+                    />
+                  ))}
+                </View>
+                <Text style={styles.hint}>When money comes in, tap Money in and it adds on top.</Text>
+              </View>
+            ) : null}
 
-        {inlineError ? (
-          <Text style={styles.inlineError}>{inlineError}</Text>
-        ) : null}
-
-        <Text style={styles.hint}>
-          You can change these any time in Me.
-        </Text>
-
-        <PrimaryButton
-          label="Show me my month"
-          onPress={handleSetup}
-          loading={loading}
-          style={{ marginTop: 28 }}
-        />
-      </View>
+            {error ? (
+              <Text style={styles.error} accessibilityRole="alert">
+                {error}
+              </Text>
+            ) : null}
+            <Button label="Show me my money" block loading={loading} onPress={save} style={{ marginTop: space.lg }} />
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
 function createStyles(colors: ThemeColors) {
   return StyleSheet.create({
-    container: { flex: 1, backgroundColor: colors.canvas },
-    greenHeader: {
-      backgroundColor: colors.green,
-      paddingHorizontal: 24,
-      paddingTop: 20,
-      paddingBottom: 32,
-      gap: 6,
-    },
-    step: {
-      fontSize: 12, fontFamily: 'Roboto_400Regular',
-      color: colors.onAccentMuted,
-      letterSpacing: 0.8, textTransform: 'uppercase',
-    },
-    title: {
-      fontSize: 24, fontFamily: 'Roboto_700Bold',
-      color: colors.onAccent, letterSpacing: -0.3,
-    },
-    sub: {
-      fontSize: 13, fontFamily: 'Roboto_400Regular',
-      color: colors.onAccentMuted,
-    },
-    body: { flex: 1, paddingHorizontal: 20, paddingTop: 8 },
-    label: {
-      fontSize: 15, fontFamily: 'Roboto_500Medium',
-      color: colors.textDark, marginBottom: 8, marginTop: 20,
-    },
-    presetRow: { flexDirection: 'row', gap: 8, marginTop: 4 },
-    preset: {
-      flex: 1, minHeight: 52, borderRadius: 999, alignItems: 'center', justifyContent: 'center',
-      borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card,
-    },
-    presetOn: { backgroundColor: colors.textDark, borderColor: colors.textDark },
-    presetText: { fontSize: 16, fontFamily: 'Roboto_500Medium', color: colors.textDark },
-    presetTextOn: { color: colors.canvas },
-    orDay: { fontSize: 15, fontFamily: 'Roboto_400Regular', color: colors.muted, marginTop: 12 },
-    inputRow: {
+    safe: { flex: 1, backgroundColor: colors.canvas },
+    content: { paddingBottom: space.xl },
+    body: { paddingHorizontal: space.md + 4, paddingTop: space.md, gap: space.sm },
+    option: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 8,
-      minHeight: 52,
-      paddingHorizontal: 18,
-      borderRadius: 16,
-      borderWidth: 1.5,
+      gap: space.sm,
+      padding: space.md,
+      borderRadius: 20,
+      borderWidth: 1,
       borderColor: colors.border,
       backgroundColor: colors.card,
     },
-    inputRowFocused: {
-      borderColor: colors.textDark,
-    },
-    prefix: {
-      fontSize: 20, fontFamily: 'Sora_700Bold', color: colors.textDark,
-    },
-    suffix: {
-      fontSize: 16, fontFamily: 'Roboto_400Regular', color: colors.grey,
-    },
-    input: {
-      flex: 1,
-      minWidth: 0,
-      fontSize: 17,
-      fontFamily: 'Roboto_400Regular',
-      color: colors.textDark,
-      padding: 0,
-    },
-    inlineError: {
-      marginTop: 12,
-      fontSize: 15,
-      fontFamily: 'Roboto_400Regular',
-      color: colors.grey,
-      lineHeight: 18,
-    },
-    hint: {
-      fontSize: 15, fontFamily: 'Roboto_400Regular',
-      color: colors.muted, marginTop: 12,
-    },
-    ctaBtn: {
-      backgroundColor: colors.deep, borderRadius: 14,
-      paddingVertical: 16, alignItems: 'center', marginTop: 36,
-    },
-    ctaBtnText: {
-      fontSize: 15, fontFamily: 'Roboto_700Bold', color: colors.onDeep,
-    },
+    optionOn: { borderColor: colors.textDark, borderWidth: 1.5 },
+    optionTitle: { ...t.h3, color: colors.textDark },
+    optionBody: { ...t.body, color: colors.textMedium, marginTop: 2 },
+    fields: { marginTop: space.sm, gap: space.xs },
+    label: { ...t.label, color: colors.textDark, marginTop: space.xs },
+    chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs },
+    hint: { ...t.caption, color: colors.textMedium, marginTop: space.xs },
+    error: { ...t.label, color: colors.danger, marginTop: space.sm },
   });
 }

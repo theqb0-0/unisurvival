@@ -4,7 +4,6 @@ import {
   CalendarDays,
   ChartNoAxesColumn,
   CloudOff,
-  GraduationCap,
   Info,
   PartyPopper,
   Plus,
@@ -43,7 +42,7 @@ import { loadFood } from '../../lib/food-data';
 import { formatRand, formatShortDate } from '../../lib/format';
 import { foodRunway, itemDaysLeft } from '../../lib/grocery';
 import { getGreetingLang, greet, GreetingLang } from '../../lib/greeting';
-import { loadMoney, MoneyData, summarise, Txn } from '../../lib/money-data';
+import { cycleFor, isFlexible, loadMoney, MoneyData, needsMoneySetup, summarise, Txn } from '../../lib/money-data';
 import { cachedHome, cacheHome, flushPending, isNetworkError, pendingTxns } from '../../lib/offline';
 import {
   dismiss,
@@ -95,13 +94,9 @@ type SmartCard = {
 
 const DAY_MS = 86400000;
 
-/** Semester starts (fresh-start moments): early February and late July. */
-function semesterKey(now: Date): string | null {
-  const m = now.getMonth();
-  const d = now.getDate();
-  if (m === 1 && d <= 14) return `semester-${now.getFullYear()}-1`;
-  if ((m === 6 && d >= 15) || (m === 7 && d <= 7)) return `semester-${now.getFullYear()}-2`;
-  return null;
+/** A new calendar month (fresh-start moment), for people without a payday recap: the 1st to the 3rd. */
+function newMonthKey(now: Date): string | null {
+  return now.getDate() <= 3 ? `month-${now.getFullYear()}-${now.getMonth() + 1}` : null;
 }
 
 /** Monday of this week, as a key for the new-week card. */
@@ -114,7 +109,7 @@ export default function HomeScreen() {
   const router = useRouter();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const { openLog, reportLeft, version } = useLogSheet();
+  const { openLog, openIncome, reportLeft, version } = useLogSheet();
   const [data, setData] = useState<MoneyData | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -201,10 +196,7 @@ export default function HomeScreen() {
     });
 
     await markCheckin();
-    const cycle = payCycle(d.profile?.payday, new Date(), {
-      cycleStart: d.profile?.cycle_start ?? null,
-      lateUntil: d.profile?.late_until ?? null,
-    });
+    const cycle = cycleFor(d.profile);
     setCheckins(await checkinsBetween(cycle.start, new Date()));
     // A fresh start only lasts for the pay cycle it was made in.
     const fs = await getFreshStart();
@@ -215,12 +207,13 @@ export default function HomeScreen() {
     setCelebrate(await getCelebrate());
     setShopDayState(await getShopDay());
     setWhatsNew(await whatsNewPending());
-    const keys = [semesterKey(new Date()), weekKey(new Date()), 'fresh-hint-' + isoDate(cycle.start)].filter(Boolean) as string[];
+    const keys = [newMonthKey(new Date()), weekKey(new Date()), 'fresh-hint-' + isoDate(cycle.start)].filter(Boolean) as string[];
     const gone = new Set<string>();
     for (const k of keys) if (await isDismissed(k)) gone.add(k);
     setDismissed(gone);
 
-    if (d.profile?.allowance && (await shouldShowRecap(payCycle(d.profile.payday)))) {
+    // The payday recap needs a payday; flexible money gets new-month fresh starts instead.
+    if (d.profile?.allowance && !isFlexible(d.profile) && (await shouldShowRecap(payCycle(d.profile.payday)))) {
       const r = await loadRecap(d.profile.payday, Number(d.profile.allowance));
       if (r.error) setToast(r.error);
       setRecap(r.recap);
@@ -257,7 +250,7 @@ export default function HomeScreen() {
     if (!view || view.allowance <= 0) return;
     const next = view.upcoming[0];
     syncReminders({
-      payday: view.cycle.end,
+      payday: view.cycle.mode === 'payday' ? view.cycle.end : null,
       shopDay,
       nextDue: next ? { title: next.title, date: next.date } : null,
     });
@@ -288,18 +281,36 @@ export default function HomeScreen() {
   const greeting = greet(lang);
   const name = data.profile?.name?.trim() || 'there';
   const { txns } = data;
-  const needsSetup = view.allowance <= 0;
+  const needsSetup = needsMoneySetup(data.profile);
+  const flexible = isFlexible(data.profile);
+  const mode = cycle.mode;
+  const endLabel = formatShortDate(isoDate(cycle.end));
+  // What the money has to reach: payday, a date they picked, or nothing (open).
+  const goalWord = mode === 'payday' ? 'payday' : endLabel;
   const paydayLine =
-    cycle.today === 1 && cycle.daysToPayday > 1
-      ? 'Payday today'
-      : cycle.daysToPayday <= 1
-        ? 'Payday tomorrow'
-        : `Payday in ${cycle.daysToPayday} days`;
+    mode === 'open'
+      ? ''
+      : mode === 'target'
+        ? `${cycle.daysToPayday} ${cycle.daysToPayday === 1 ? 'day' : 'days'} to ${endLabel}`
+        : cycle.today === 1 && cycle.daysToPayday > 1
+          ? 'Payday today'
+          : cycle.daysToPayday <= 1
+            ? 'Payday tomorrow'
+            : `Payday in ${cycle.daysToPayday} days`;
 
   // One number. With upcoming payments it is what's available after them; otherwise simply what's left.
   const hasUpcoming = view.spokenFor > 0;
   const heroValue = hasUpcoming ? view.free : Math.max(view.left, 0);
-  const heroLabel = hasUpcoming ? 'Available until payday' : 'Money left until payday';
+  const heroLabel =
+    mode === 'open'
+      ? hasUpcoming
+        ? 'Available now'
+        : 'Money you have'
+      : mode === 'target'
+        ? `Available until ${endLabel}`
+        : hasUpcoming
+          ? 'Available until payday'
+          : 'Money left until payday';
 
   // Pace: measured from payday, or from a fresh start if they made one this cycle.
   const freshDate = fresh ? parseLocal(fresh.date) : null;
@@ -318,7 +329,7 @@ export default function HomeScreen() {
   const daysIn = fresh ? freshDaysIn : cycle.today;
   const avgSpend = spentForPace / Math.max(daysIn, 1);
   const moneyDays = avgSpend > 0 ? Math.floor(heroValue / avgSpend) : null;
-  const moneyLasts = moneyDays === null || moneyDays >= cycle.daysToCover;
+  const moneyLasts = mode !== 'open' && (moneyDays === null || moneyDays >= cycle.daysToCover);
   const runOutDate = moneyDays !== null ? new Date(now.getTime() + moneyDays * DAY_MS) : null;
   const shortBy = moneyDays !== null ? cycle.daysToCover - moneyDays : 0;
   const cannotCover = view.left < view.spokenFor && view.spokenFor > 0;
@@ -327,7 +338,15 @@ export default function HomeScreen() {
   const noSpendDays = view.runway.slice(0, Math.max(cycle.today - 1, 0)).filter(x => x === null).length;
 
   // Food gap: the bridge between the two runways.
-  const foodGap = food && food.cooks && food.days !== null ? cycle.daysToCover - food.days : null;
+  const foodGap =
+    food && food.cooks && food.days !== null
+      ? mode === 'open'
+        ? moneyDays !== null
+          ? moneyDays - food.days
+          : null
+        : cycle.daysToCover - food.days
+      : null;
+  const foodGapEnd = mode === 'payday' ? 'before payday' : mode === 'target' ? `before ${endLabel}` : 'before your money does';
 
   const tomorrow = isoDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
   const dueTomorrow = view.upcoming.find(u => isoDate(u.date) === tomorrow);
@@ -336,7 +355,7 @@ export default function HomeScreen() {
   const startIso = data.profile?.cycle_start ?? null;
   const landedRecently = !!startIso && Date.now() - (parseLocal(startIso)?.getTime() ?? 0) < 6 * DAY_MS;
   const nearPayday = (cycle.today <= 3 || cycle.daysToPayday <= 1) && !landedRecently;
-  const sem = semesterKey(now);
+  const sem = flexible ? newMonthKey(now) : null;
   const wk = weekKey(now);
   const freshHintKey = 'fresh-hint-' + isoDate(cycle.start);
   const lastWeekSpent = txns
@@ -358,16 +377,16 @@ export default function HomeScreen() {
   /** Pick the single most useful card. Order matters: urgent first, nice-to-know last. */
   const pickCard = (): SmartCard | null => {
     if (needsSetup) return null;
-    if (lateActive)
+    if (lateActive && mode === 'payday')
       return {
         key: 'late',
         Icon: CalendarClock,
-        title: `Allowance late: planning until ${formatShortDate(data.profile?.late_until ?? '')}`,
+        title: `Money late: planning until ${formatShortDate(data.profile?.late_until ?? '')}`,
         body: 'Your plan, help and what to say are one tap away. Tell Outlast when it lands.',
         onPress: () => setPaydayOpen(true),
         action: { label: 'Open my plan', onPress: () => setPaydayOpen(true) },
       };
-    if (nearPayday)
+    if (nearPayday && mode === 'payday')
       return {
         key: 'payday',
         Icon: CalendarClock,
@@ -382,16 +401,25 @@ export default function HomeScreen() {
         Icon: TriangleAlert,
         tone: 'warn',
         title: `Upcoming payments are ${formatRand(view.spokenFor - view.left)} more than what's left`,
-        body: 'Check what is due before payday. Moving a planned payment or settling with a friend later can close the gap.',
+        body: 'Check what is due soon. Moving a planned payment or settling with a friend later can close the gap.',
         action: { label: "See what's due", onPress: () => router.push('/money') },
       };
-    if (!moneyLasts && cycle.today >= 4 && shortBy >= 3 && runOutDate)
+    if (mode === 'open' && moneyDays !== null && moneyDays <= 10 && daysIn >= 3 && runOutDate)
+      return {
+        key: 'short',
+        Icon: TriangleAlert,
+        tone: 'warn',
+        title: `Heads up: at this pace, your money lasts about ${moneyDays} more ${moneyDays === 1 ? 'day' : 'days'}`,
+        body: 'Spending a little less each day stretches it. If money comes in, add it and the days update.',
+        action: { label: 'Add money in', onPress: () => openIncome() },
+      };
+    if (mode !== 'open' && !moneyLasts && cycle.today >= 4 && shortBy >= 3 && runOutDate)
       return {
         key: 'short',
         Icon: TriangleAlert,
         tone: 'warn',
         title: `Heads up: at this pace, money runs out around ${formatShortDate(isoDate(runOutDate))}`,
-        body: `That's ${shortBy} days before payday. Keep ${formatRand(keepForLastWeek)} aside for the last week and you still make it.`,
+        body: `That's ${shortBy} days before ${goalWord}. Keep ${formatRand(keepForLastWeek)} aside for the last week and you still make it.`,
         action: fresh ? { label: 'See my month', onPress: () => router.push('/calendar') } : { label: 'Start fresh from today', onPress: startFresh },
       };
     if (recap)
@@ -412,7 +440,7 @@ export default function HomeScreen() {
         key: 'new',
         Icon: Sparkles,
         title: "What's new",
-        body: 'Logging is 3 taps now, with Undo. Pay back, Save and Scan moved into the Log button. Category bars live on Money.',
+        body: 'Outlast now works without a payday: switch in Me, under Your money. Planned spending shows on the calendar, and logging is 3 taps with Undo.',
         action: {
           label: 'Got it',
           onPress: async () => {
@@ -421,7 +449,7 @@ export default function HomeScreen() {
           },
         },
       };
-    if (paceTone === 'slow' && !fresh && !dismissed.has(freshHintKey))
+    if (mode !== 'open' && paceTone === 'slow' && !fresh && !dismissed.has(freshHintKey))
       return {
         key: 'fresh',
         Icon: RotateCcw,
@@ -432,12 +460,12 @@ export default function HomeScreen() {
       };
     if (sem && !dismissed.has(sem))
       return {
-        key: 'semester',
-        Icon: GraduationCap,
+        key: 'newmonth',
+        Icon: Sparkles,
         tone: 'lime',
-        title: 'New semester, fresh start',
-        body: 'Set your food money and plan for textbooks before the month gets going.',
-        action: { label: 'Set my month', onPress: () => router.push('/me') },
+        title: 'New month, fresh start',
+        body: 'A good moment to update what you have, so your days start from the real number.',
+        action: { label: 'Update my money', onPress: () => router.push('/me') },
         dismissKey: sem,
       };
     if (food && food.cooks && (food.low > 0 || (food.days !== null && food.days <= 2)))
@@ -474,7 +502,16 @@ export default function HomeScreen() {
         body: lastWeekSpent > 0 ? `Last week you spent ${formatRand(lastWeekSpent)}. This week is a clean page.` : 'A clean page. Log as you go and watch the bar.',
         dismissKey: wk,
       };
-    if (cycle.today > cycle.days * 0.45 && cycle.daysToCover >= 3)
+    if (flexible && mode === 'open' && !dismissed.has(wk + '-in'))
+      return {
+        key: 'moneyin',
+        Icon: Wallet,
+        title: 'Money came in?',
+        body: 'Paid for a job, a gift, a refund: add it and your days update straight away.',
+        action: { label: 'Add money in', onPress: () => openIncome() },
+        dismissKey: wk + '-in',
+      };
+    if (mode !== 'open' && cycle.today > cycle.days * 0.45 && cycle.daysToCover >= 3)
       return {
         key: 'plan',
         Icon: Wallet,
@@ -489,7 +526,7 @@ export default function HomeScreen() {
 
   const heroA11y = `${heroLabel}, ${formatRand(heroValue)}. ${
     hasUpcoming ? `${formatRand(Math.max(view.left, 0))} left, ${formatRand(view.spokenFor)} set aside for upcoming payments. ` : ''
-  }${aheadBy >= 0 ? `${formatRand(aheadBy)} ahead of plan.` : 'Behind plan.'} ${paydayLine}.`;
+  }${mode === 'open' ? '' : aheadBy >= 0 ? `${formatRand(aheadBy)} ahead of plan.` : 'Behind plan.'} ${paydayLine}`;
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -507,7 +544,7 @@ export default function HomeScreen() {
           <Text style={styles.greeting} accessibilityRole="header" numberOfLines={1}>
             {greeting}, {name}
           </Text>
-          {needsSetup ? null : <Pill label={PACE_LABEL[paceTone]} tone={paceTone} />}
+          {needsSetup || mode === 'open' ? null : <Pill label={PACE_LABEL[paceTone]} tone={paceTone} />}
         </View>
 
         {offlineAt || waiting > 0 ? (
@@ -524,9 +561,11 @@ export default function HomeScreen() {
 
         {needsSetup ? (
           <Card style={{ marginTop: space.md }}>
-            <Text style={styles.cardTitle}>Set up your month</Text>
-            <Text style={[styles.body, { marginTop: 4 }]}>Add your allowance and payday. It takes 20 seconds, and Home comes alive.</Text>
-            <Button label="Set up my month" link style={{ marginTop: space.md }} onPress={() => router.push('/me')} />
+            <Text style={styles.cardTitle}>Tell Outlast about your money</Text>
+            <Text style={[styles.body, { marginTop: 4 }]}>
+              With a payday or without one. It takes 20 seconds, and Home comes alive.
+            </Text>
+            <Button label="Set it up" link style={{ marginTop: space.md }} onPress={() => router.push('/onboarding/setup')} />
           </Card>
         ) : (
           <View style={styles.numberBlock} accessible accessibilityLabel={heroA11y}>
@@ -548,6 +587,7 @@ export default function HomeScreen() {
               </Text>
               <Info size={15} color={colors.textMedium} />
             </Pressable>
+            {mode === 'open' ? null : (
             <View style={{ marginTop: space.md }}>
               <PaceBar
                 spent={base ? spentForPace / base : 0}
@@ -559,14 +599,17 @@ export default function HomeScreen() {
                 onPress={() => router.push({ pathname: '/calendar', params: { day: todayIso } })}
               />
               {cycle.daysToPayday <= 7 && cycle.daysToPayday >= 1 ? (
-                <View style={styles.countdown} accessibilityLabel={`${cycle.daysToPayday} days to payday`}>
+                <View style={styles.countdown} accessibilityLabel={`${cycle.daysToPayday} days to ${goalWord}`}>
                   {Array.from({ length: 7 }, (_, i) => (
                     <View key={i} style={[styles.countDot, i >= 7 - cycle.daysToPayday ? styles.countDotLeft : styles.countDotDone]} />
                   ))}
-                  <Text style={styles.countText}>{cheer(celebrate, 'Almost there', 'Nearly payday. Finish strong')}</Text>
+                  <Text style={styles.countText}>
+                    {cheer(celebrate, 'Almost there', mode === 'payday' ? 'Nearly payday. Finish strong' : 'Nearly there. Finish strong')}
+                  </Text>
                 </View>
               ) : null}
             </View>
+            )}
           </View>
         )}
 
@@ -605,13 +648,25 @@ export default function HomeScreen() {
                   <Text style={styles.pairLabel}>Money</Text>
                 </View>
                 <Text style={styles.pairBig}>
-                  {moneyLasts ? 'Lasts to payday' : `About ${moneyDays} ${moneyDays === 1 ? 'day' : 'days'}`}
+                  {moneyLasts
+                    ? `Lasts to ${goalWord}`
+                    : moneyDays === null
+                      ? 'Log to see'
+                      : `About ${moneyDays} ${moneyDays === 1 ? 'day' : 'days'}`}
                 </Text>
-                <Text style={styles.small}>{moneyLasts ? 'at your pace so far' : `at this pace, payday is in ${cycle.daysToPayday}`}</Text>
+                <Text style={styles.small}>
+                  {mode === 'open'
+                    ? moneyDays === null
+                      ? 'how long it lasts'
+                      : 'at your pace so far'
+                    : moneyLasts
+                      ? 'at your pace so far'
+                      : `at this pace; ${goalWord} is in ${cycle.daysToPayday}`}
+                </Text>
                 <View style={{ marginTop: space.xs }}>
                   <Bar
                     value={moneyLasts ? 1 : Math.max(0, moneyDays ?? 0)}
-                    max={moneyLasts ? 1 : cycle.daysToCover}
+                    max={moneyLasts ? 1 : mode === 'open' ? 30 : cycle.daysToCover}
                     color={colors.green}
                     height={6}
                   />
@@ -624,7 +679,7 @@ export default function HomeScreen() {
                 </View>
                 <Text style={styles.pairBig}>
                   {!food || !food.cooks
-                    ? 'Meals from res'
+                    ? 'Planning off'
                     : food.days === null
                       ? 'Add your cupboard'
                       : `Covers ${food.days} ${food.days === 1 ? 'day' : 'days'}`}
@@ -633,14 +688,19 @@ export default function HomeScreen() {
                   {food && food.cooks && food.budget
                     ? `${formatRand(Math.max(food.budget - food.spent, 0))} of ${formatRand(food.budget)} food money left`
                     : food && !food.cooks
-                      ? 'Snacks and extras only'
+                      ? 'Turn it on in Me'
                       : food?.days === null
                         ? 'See how long it lasts'
                         : 'from your pantry'}
                 </Text>
                 {food && food.cooks && food.days !== null ? (
                   <View style={{ marginTop: space.xs }}>
-                    <Bar value={Math.min(food.days, cycle.daysToCover)} max={cycle.daysToCover} color={colors.green} height={6} />
+                    <Bar
+                      value={Math.min(food.days, mode === 'open' ? 30 : cycle.daysToCover)}
+                      max={mode === 'open' ? 30 : cycle.daysToCover}
+                      color={colors.green}
+                      height={6}
+                    />
                   </View>
                 ) : null}
               </Card>
@@ -648,7 +708,7 @@ export default function HomeScreen() {
             {foodGap !== null && foodGap > 0 ? (
               <Pressable onPress={() => router.push('/grocery/shopping')} accessibilityRole="button" style={styles.gapRow}>
                 <Text style={styles.gapText}>
-                  Food runs out {foodGap} {foodGap === 1 ? 'day' : 'days'} before payday. <Text style={styles.link}>Plan a shop</Text>
+                  Food runs out {foodGap} {foodGap === 1 ? 'day' : 'days'} {foodGapEnd}. <Text style={styles.link}>Plan a shop</Text>
                 </Text>
               </Pressable>
             ) : food && food.cooks && food.days === null ? (
@@ -659,7 +719,7 @@ export default function HomeScreen() {
               </Pressable>
             ) : null}
 
-            <SectionHeader title="Your month so far" />
+            <SectionHeader title={mode === 'payday' ? 'Your month so far' : `Since ${formatShortDate(isoDate(cycle.start))}`} />
             <View style={styles.stats}>
               <View style={styles.stat}>
                 <Text style={styles.statNum}>
@@ -673,8 +733,10 @@ export default function HomeScreen() {
                 <Text style={styles.small}>no-spend {noSpendDays === 1 ? 'day' : 'days'}</Text>
               </View>
               <View style={styles.stat}>
-                <Text style={styles.statNum}>{made}</Text>
-                <Text style={styles.small}>{made === 1 ? 'payday made' : 'paydays made'}</Text>
+                <Text style={styles.statNum}>{flexible ? txns.length : made}</Text>
+                <Text style={styles.small}>
+                  {flexible ? (txns.length === 1 ? 'spend logged' : 'spends logged') : made === 1 ? 'payday made' : 'paydays made'}
+                </Text>
               </View>
             </View>
             <Text style={styles.statNote}>
@@ -688,7 +750,7 @@ export default function HomeScreen() {
         <SectionHeader title="Recent" action={txns.length ? { label: 'See all', onPress: () => router.push('/calendar') } : undefined} />
         {txns.length === 0 ? (
           <Card>
-            <Text style={styles.body}>Nothing logged since payday. Tap Log, type the amount, tap a category. Three taps.</Text>
+            <Text style={styles.body}>Nothing logged yet. Tap Log, type the amount, tap a category. Three taps.</Text>
             <Button label="Log a spend" size="md" variant="secondary" icon={Plus} style={{ marginTop: space.md }} onPress={() => openLog()} />
           </Card>
         ) : (
@@ -745,11 +807,14 @@ export default function HomeScreen() {
         }
       >
         <View style={styles.sumRow}>
-          <Text style={styles.body}>Allowance{view.extra > 0 ? ' and money in' : ''}</Text>
+          <Text style={styles.body}>
+            {flexible ? `What you had on ${formatShortDate(isoDate(cycle.start))}` : 'Income'}
+            {view.extra > 0 ? ' and money in' : ''}
+          </Text>
           <Amount value={view.allowance} size="md" />
         </View>
         <View style={styles.sumRow}>
-          <Text style={styles.body}>Spent since payday</Text>
+          <Text style={styles.body}>{flexible ? 'Spent since then' : 'Spent since payday'}</Text>
           <Amount value={-view.spent} size="md" />
         </View>
         <View style={[styles.sumRow, styles.sumLine]}>
@@ -761,7 +826,7 @@ export default function HomeScreen() {
           <Amount value={-view.owe} size="md" />
         </View>
         <View style={styles.sumRow}>
-          <Text style={styles.body}>Debit orders before payday</Text>
+          <Text style={styles.body}>{mode === 'payday' ? 'Debit orders before payday' : 'Debit orders coming up'}</Text>
           <Amount value={-view.ordersDue} size="md" />
         </View>
         <View style={styles.sumRow}>
@@ -769,7 +834,7 @@ export default function HomeScreen() {
           <Amount value={-view.tasksDue} size="md" />
         </View>
         <View style={[styles.sumRow, styles.sumLine]}>
-          <Text style={styles.sumStrong}>Available until payday</Text>
+          <Text style={styles.sumStrong}>{heroLabel}</Text>
           <Amount value={view.free} size="md" tone="positive" />
         </View>
         <Text style={[styles.body, { marginTop: space.md }]}>
@@ -839,8 +904,8 @@ export default function HomeScreen() {
         }
       >
         {[
-          { Icon: Wallet, title: 'Available until payday', body: 'Money left, minus what is already promised to debit orders, debts and plans.' },
-          { Icon: ChartNoAxesColumn, title: 'The month bar', body: 'The line is today. The lime is what you have spent. Stay behind the line and you make it.' },
+          { Icon: Wallet, title: 'What you can spend', body: 'The money you have, minus what is already promised to debit orders, debts and plans.' },
+          { Icon: ChartNoAxesColumn, title: 'How long it lasts', body: 'With a payday or an end date, the bar shows if you are on pace. Without one, Outlast shows how many days your money lasts.' },
           { Icon: Plus, title: 'Log in three taps', body: 'Tap Log, type the amount, tap a category. Slipped? Tap Undo.' },
         ].map(step => (
           <View key={step.title} style={styles.introRow}>

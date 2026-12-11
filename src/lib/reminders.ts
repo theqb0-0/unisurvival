@@ -40,8 +40,8 @@ export async function allowReminders(): Promise<boolean> {
 }
 
 type Plan = {
-  /** The next payday. */
-  payday: Date;
+  /** The next payday, or null without one. */
+  payday: Date | null;
   shopDay: ShopDay;
   /** The next debit order or planned payment, if any. */
   nextDue: { title: string; date: Date } | null;
@@ -55,8 +55,8 @@ export async function syncReminders(plan: Plan): Promise<void> {
     if (!(await getReminders())) return;
     const now = Date.now();
 
-    const paydayMorning = new Date(plan.payday.getFullYear(), plan.payday.getMonth(), plan.payday.getDate(), 9, 0);
-    if (paydayMorning.getTime() > now) {
+    const paydayMorning = plan.payday ? new Date(plan.payday.getFullYear(), plan.payday.getMonth(), plan.payday.getDate(), 9, 0) : null;
+    if (paydayMorning && paydayMorning.getTime() > now) {
       await Notifications.scheduleNotificationAsync({
         content: { title: 'Payday', body: 'Did your money land? Tell Outlast and your new month starts from today.' },
         trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: paydayMorning, channelId: 'reminders' },

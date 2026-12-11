@@ -78,7 +78,7 @@ export async function recordLogTime(ms: number) {
 export const getLogTimes = () => get<number[]>(KEYS.timings, []);
 
 /** What's new: a one-time card after an update that moves things. */
-export const WHATS_NEW_VERSION = '2026-12-11';
+export const WHATS_NEW_VERSION = '2026-12-11b';
 export async function whatsNewPending() {
   return (await get<string | null>(KEYS.whatsNew, null)) !== WHATS_NEW_VERSION;
 }
@@ -99,7 +99,7 @@ export const getHadSession = () => get<boolean>(KEYS.hadSession, false);
 export const setHadSession = (v: boolean) => set(KEYS.hadSession, v);
 
 /** Value-first onboarding: allowance and payday picked before sign-up, saved after. */
-export type PendingSetup = { name: string; allowance: number; payday: number } | null;
+export type PendingSetup = (import('./money-setup').MoneySetup & { name: string }) | null;
 export const getPendingSetup = () => get<PendingSetup>(KEYS.pendingSetup, null);
 export const setPendingSetup = (p: PendingSetup) => set(KEYS.pendingSetup, p);
 

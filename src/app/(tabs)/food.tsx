@@ -188,9 +188,9 @@ export default function FoodScreen() {
           </View>
         ) : (
           <Card>
-            <Text style={styles.bodyStrong}>Meals from your res</Text>
+            <Text style={styles.bodyStrong}>Food planning is off</Text>
             <Text style={[styles.body, { marginTop: 4 }]}>
-              Food planning is off, so Outlast just tracks what you spend on food and snacks. Started cooking?
+              Outlast just tracks what you spend on food and snacks. Want to see how long your food lasts?
             </Text>
             <Button
               label="I cook for myself now"

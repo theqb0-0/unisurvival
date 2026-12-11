@@ -32,7 +32,7 @@ import { CATEGORIES, categoryByKey, categoryFor } from '../../lib/categories';
 import { isoDate } from '../../lib/cycle';
 import { DebitOrder } from '../../lib/debit-orders';
 import { formatRand, formatShortDate, ordinal, parseRand } from '../../lib/format';
-import { Debt, loadMoney, MoneyData, summarise, UpcomingItem } from '../../lib/money-data';
+import { Debt, isFlexible, loadMoney, MoneyData, summarise, UpcomingItem } from '../../lib/money-data';
 import { supabase } from '../../lib/supabase';
 import type { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
@@ -126,6 +126,7 @@ export default function MoneyScreen() {
     load();
   };
 
+  const flexible = isFlexible(data.profile);
   const goal = view.upcoming.find(u => u.kind === 'task' && u.type === 'save');
   const foodBudget = Number(data.profile?.food_budget) || 0;
   const foodSpent = view.byCategory.find(([k]) => k === 'food')?.[1] ?? 0;
@@ -153,14 +154,20 @@ export default function MoneyScreen() {
       >
         <View style={styles.headerWrap}>
           <Header
-            eyebrow={`Until payday, ${formatShortDate(isoDate(view.cycle.end))}`}
+            eyebrow={
+              view.cycle.mode === 'payday'
+                ? `Until payday, ${formatShortDate(isoDate(view.cycle.end))}`
+                : view.cycle.mode === 'target'
+                  ? `Until ${formatShortDate(isoDate(view.cycle.end))}`
+                  : `Since ${formatShortDate(isoDate(view.cycle.start))}`
+            }
             title="Money"
             right={<IconButton Icon={CalendarDays} label={`${month} calendar`} variant="plain" onPress={() => router.push('/calendar')} />}
           />
         </View>
 
         <View style={styles.numberBlock}>
-          <Text style={styles.heroSub}>Upcoming payments before payday</Text>
+          <Text style={styles.heroSub}>{view.cycle.mode === 'payday' ? 'Upcoming payments before payday' : 'Upcoming payments'}</Text>
           <View style={styles.inline}>
             <Amount value={view.spokenFor} size="xl" />
             <Text style={styles.heroSub}>of {formatRand(Math.max(view.left, 0))} left</Text>
@@ -188,7 +195,7 @@ export default function MoneyScreen() {
           </View>
           <View style={styles.inRow}>
             <Button label="Money in" icon={HandCoins} size="sm" variant="secondary" onPress={openIncome} />
-            {view.extra > 0 ? <Text style={styles.inNote}>Includes {formatRand(view.extra)} extra since payday</Text> : null}
+            {view.extra > 0 ? <Text style={styles.inNote}>Includes {formatRand(view.extra)} money in</Text> : null}
           </View>
         </View>
 
@@ -211,7 +218,7 @@ export default function MoneyScreen() {
             <Text style={styles.muted}>{formatRand(view.spent)} spent</Text>
           </View>
           {view.byCategory.length === 0 ? (
-            <Text style={[styles.muted, { marginTop: space.xs }]}>Nothing logged since payday. Tap Log to add your first spend.</Text>
+            <Text style={[styles.muted, { marginTop: space.xs }]}>Nothing logged yet. Tap Log to add your first spend.</Text>
           ) : (
             view.byCategory.slice(0, 5).map(([key, value]) => (
               <View key={key} style={styles.barRow}>
@@ -252,14 +259,18 @@ export default function MoneyScreen() {
 
         <Card style={{ marginTop: space.sm }}>
           <Text style={styles.heroText} accessibilityRole="header">
-            Money in since payday
+            {flexible ? 'Money in' : 'Money in since payday'}
           </Text>
           <Text style={[styles.muted, { marginTop: 2 }]}>A record of what arrived, in case you need to show it.</Text>
           <View style={styles.inList}>
             <View style={styles.inItem}>
-              <Text style={[styles.bodyStrong, { flex: 1 }]}>Allowance</Text>
+              <Text style={[styles.bodyStrong, { flex: 1 }]}>{flexible ? 'What you had' : 'Income'}</Text>
               <Text style={styles.muted}>
-                {data.profile?.cycle_start ? `Landed ${formatShortDate(data.profile.cycle_start)}` : `Payday ${formatShortDate(isoDate(view.cycle.start))}`}
+                {flexible
+                  ? `On ${formatShortDate(isoDate(view.cycle.start))}`
+                  : data.profile?.cycle_start
+                    ? `Landed ${formatShortDate(data.profile.cycle_start)}`
+                    : `Payday ${formatShortDate(isoDate(view.cycle.start))}`}
               </Text>
               <Amount value={Number(data.profile?.allowance) || 0} size="sm" tone="positive" plus />
             </View>
@@ -292,7 +303,7 @@ export default function MoneyScreen() {
           <View style={styles.section}>
             {view.upcoming.length === 0 ? (
               <Card>
-                <Text style={styles.body}>Nothing due before payday. Plan a payment or add a debit order.</Text>
+                <Text style={styles.body}>Nothing due. Plan a payment or add a debit order.</Text>
               </Card>
             ) : (
               <Card padding="none">
@@ -607,7 +618,7 @@ function AddDebtSheet({
   );
 }
 
-/** Defaults: the debit orders students most often have. Tap one to fill in the name and category. */
+/** Defaults: the debit orders people most often have. Tap one to fill in the name and category. */
 const ORDER_SUGGESTIONS = [
   { name: 'Phone contract', category: 'Data' },
   { name: 'Data contract', category: 'Data' },

@@ -106,9 +106,11 @@ export default function CalendarScreen() {
       m.set(c, (m.get(c) ?? 0) + Number(x.amount));
       spend.set(k, m);
     }
-    const due = new Set<string>();
-    for (const x of tasks) if (x.status === 'open') due.add(x.due_date);
-    for (const o of orders) due.add(isoDate(new Date(year, month, Math.min(o.day_of_month, daysInMonth))));
+    // Planned money per day: open plans and debit orders. Shown as an amount under the day.
+    const due = new Map<string, number>();
+    const add = (k: string, a: number | null | undefined) => due.set(k, (due.get(k) ?? 0) + (Number(a) || 0));
+    for (const x of tasks) if (x.status === 'open') add(x.due_date, x.amount);
+    for (const o of orders) add(isoDate(new Date(year, month, Math.min(o.day_of_month, daysInMonth))), o.amount);
     return { spend, due };
   }, [txns, tasks, orders, year, month, daysInMonth]);
 
@@ -127,6 +129,9 @@ export default function CalendarScreen() {
     setSelected(isoDate(d));
   };
   const monthSpent = txns.reduce((s, x) => s + Number(x.amount), 0);
+  const monthPlanned = [...byDay.due.values()].reduce((s, x) => s + x, 0);
+  /** Short amount for a small cell: R150, R1.2k. */
+  const short = (n: number) => (n >= 1000 ? `R${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : `R${Math.round(n)}`);
 
   const sel = parseLocal(selected) ?? new Date();
   const dayTxns = txns.filter(x => isoDate(new Date(x.date)) === selected);
@@ -147,7 +152,9 @@ export default function CalendarScreen() {
             <IconButton Icon={ChevronLeft} label="Previous month" variant="plain" onPress={() => shift(-1)} />
             <View style={{ alignItems: 'center' }}>
               <Text style={styles.month}>{label}</Text>
-              <Text style={styles.sub}>{formatRand(monthSpent)} spent</Text>
+              <Text style={styles.sub}>
+                {formatRand(monthSpent)} spent{monthPlanned > 0 ? ` · ${formatRand(monthPlanned)} planned` : ''}
+              </Text>
             </View>
             <IconButton Icon={ChevronRight} label="Next month" variant="plain" onPress={() => shift(1)} />
           </View>
@@ -172,7 +179,7 @@ export default function CalendarScreen() {
                   onPress={() => setSelected(k)}
                   accessibilityRole="button"
                   accessibilityState={{ selected: isSel }}
-                  accessibilityLabel={`${d} ${label}${m ? ', spent' : ''}${byDay.due.has(k) ? ', something due' : ''}`}
+                  accessibilityLabel={`${d} ${label}${m ? ', spent' : ''}${byDay.due.has(k) ? `, ${formatRand(byDay.due.get(k) ?? 0)} planned` : ''}`}
                   style={styles.cell}
                 >
                   <View style={[styles.day, isToday && styles.dayToday, isSel && styles.daySel]}>
@@ -180,11 +187,25 @@ export default function CalendarScreen() {
                   </View>
                   <View style={styles.marks}>
                     <View style={[styles.spendMark, top ? { backgroundColor: cats[top].solid } : null]} />
-                    {byDay.due.has(k) ? <View style={styles.dueDot} /> : null}
                   </View>
+                  {byDay.due.has(k) ? (
+                    <Text style={styles.planned} numberOfLines={1}>
+                      {(byDay.due.get(k) ?? 0) > 0 ? short(byDay.due.get(k) ?? 0) : 'Plan'}
+                    </Text>
+                  ) : null}
                 </Pressable>
               );
             })}
+          </View>
+          <View style={styles.legend}>
+            <View style={styles.legendItem}>
+              <View style={[styles.spendMark, { backgroundColor: cats.food.solid }]} />
+              <Text style={styles.sub}>Spent (biggest category)</Text>
+            </View>
+            <View style={styles.legendItem}>
+              <Text style={styles.planned}>R150</Text>
+              <Text style={styles.sub}>Planned or due</Text>
+            </View>
           </View>
         </Card>
 
@@ -209,7 +230,7 @@ export default function CalendarScreen() {
                   <ListRow
                     key={`t${x.id}`}
                     title={x.title}
-                    subtitle={x.status === 'done' ? 'Done' : x.type === 'save' ? 'Saving' : 'Due'}
+                    subtitle={x.status === 'done' ? 'Done' : x.type === 'save' ? 'Saving, planned' : 'Planned spending'}
                     Icon={look.Icon}
                     tone={look.tone}
                     amount={x.amount ?? undefined}
@@ -248,7 +269,7 @@ function createStyles(colors: ThemeColors) {
     week: { flexDirection: 'row' },
     weekDay: { flex: 1, textAlign: 'center', ...t.caption, color: colors.muted },
     grid: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 4 },
-    cell: { width: `${100 / 7}%`, alignItems: 'center', paddingVertical: 4, minHeight: 52 },
+    cell: { width: `${100 / 7}%`, alignItems: 'center', paddingVertical: 4, minHeight: 62 },
     day: { width: 36, height: 36, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
     dayToday: { borderWidth: 2, borderColor: colors.green },
     daySel: { backgroundColor: colors.primary, borderColor: colors.primary },
@@ -256,7 +277,9 @@ function createStyles(colors: ThemeColors) {
     dayNumSel: { color: colors.onPrimary },
     marks: { flexDirection: 'row', alignItems: 'center', gap: 3, height: 6, marginTop: 2 },
     spendMark: { width: 14, height: 4, borderRadius: 2, backgroundColor: 'transparent' },
-    dueDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: colors.statusTight },
+    planned: { fontFamily: fonts.bold, fontSize: 11, lineHeight: 14, color: colors.warn, marginTop: 1 },
+    legend: { flexDirection: 'row', gap: space.md, marginTop: space.sm, flexWrap: 'wrap' },
+    legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
     totalRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: space.sm, paddingHorizontal: 4 },
   });
 }

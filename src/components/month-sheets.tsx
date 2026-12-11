@@ -59,7 +59,7 @@ export function PaydaySheet({ visible, lateUntil, left, foodDays, onClose, onDon
   const askForHelp = () =>
     Share.share({
       message:
-        'Hi, my allowance is late this month. Could you help me with a little until it lands? I will pay you back as soon as it comes in.',
+        'Hi, my money is late this month. Could you help me with a little until it lands? I will pay you back as soon as it comes in.',
     });
 
   const daysLeft = lateUntil ? Math.max(1, Math.ceil((lateUntil.getTime() - Date.now()) / 86400000)) : null;
@@ -68,7 +68,7 @@ export function PaydaySheet({ visible, lateUntil, left, foodDays, onClose, onDon
     <Sheet
       visible={visible}
       onClose={onClose}
-      title={step === 'ask' ? 'Did your money land?' : 'Allowance late'}
+      title={step === 'ask' ? 'Did your money land?' : 'Money late'}
       footer={
         error ? (
           <Text style={styles.error} accessibilityRole="alert">
@@ -119,8 +119,8 @@ export function PaydaySheet({ visible, lateUntil, left, foodDays, onClose, onDon
 
           <Text style={styles.label}>Get help</Text>
           <Text style={styles.body}>
-            NSFAS: call {NSFAS_HELP.phone} (free) or email {NSFAS_HELP.email} about payments. Your campus financial aid office and
-            SRC can also tell you about food support.
+            Salary late? Ask your employer or HR when it will land. Student funding late? NSFAS: call {NSFAS_HELP.phone} (free)
+            or email {NSFAS_HELP.email}, and your campus financial aid office can point you to food support.
           </Text>
           <View style={styles.row}>
             <Button label="Call NSFAS" variant="secondary" size="sm" onPress={() => Linking.openURL(`tel:${NSFAS_HELP.phone.replace(/\s/g, '')}`)} />
@@ -229,7 +229,7 @@ export function MatchBalanceSheet({ visible, left, onClose, onDone }: MatchProps
       ) : (
         <>
       <Text style={styles.body}>
-        Missed a few days? No stress. Type what your bank app shows for the account your allowance goes into. Outlast books the gap
+        Missed a few days? No stress. Type what your bank app shows for your main account. Outlast books the gap
         once, so your numbers are right again.
       </Text>
       <Text style={styles.label}>Bank balance now</Text>
